@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`skipWebP` and `skipAvif` arguments on the `sourceSet` ViewHelper** —
   leave the WebP or AVIF sidecar out for one ViewHelper call; the flag is
-  added to every URL the call renders. Templates that set neither argument
+  added to every processed variant URL the call renders (an external URL
+  or a URL with a query string is rendered unchanged). Templates that set neither argument
   render the same markup as before. The flags are not part of the variant
   file name, so the request that creates a variant decides which sidecars
   it gets ([#235]).

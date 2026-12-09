@@ -15,8 +15,10 @@ Changelog
 =====
 
 -   Added: the ``sourceSet`` ViewHelper takes ``skipWebP`` and
-    ``skipAvif`` arguments that leave the WebP or AVIF sidecar out for
-    one ViewHelper call (see :ref:`usage-skip-formats`). Templates that
+    ``skipAvif`` arguments that stop the WebP or AVIF sidecar from being
+    generated for the variants of one ViewHelper call (see
+    :ref:`usage-skip-formats`). A sidecar that an earlier request
+    generated for the same variant is still served. Templates that
     set neither argument render the same markup as before.
 -   Added: PHP 8.6 is allowed in :file:`ext_emconf.php`.
 -   Security: the signature of a variant URL also covers the
