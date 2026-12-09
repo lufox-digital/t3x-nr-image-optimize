@@ -42,19 +42,19 @@ Changelog
 -   Changed: the copyright lines in the file headers of test fixtures
     name Lufox Digital GmbH.
 -   Changed: :file:`Build/Scripts/verify-harness.sh` is re-synced with
-    ``verify-harness.sh`` from agent-harness-skill v1.11.2. The
-    CaptainHook check reads :file:`composer.json` as JSON and counts a
-    permitted ``captainhook/hook-installer`` unless
-    :file:`composer.lock` or the installed-package list lacks it, the
-    platform comes from the origin remote's host when neither
-    ``PLATFORM`` nor a CI variable (``GITHUB_ACTIONS``,
-    ``GITLAB_CI``) names it, and the shipped-checkpoint check finds the
-    runner in GitLab ``include: local`` files and
-    :file:`.gitea/workflows` but not in comments. Level 3 also reports
-    a missing :file:`.harness/checkpoints.yml` (a warning, or a failure
-    when a CI job runs ``run-shipped-checkpoints``) and counts an
-    enabled ``captainhook/hook-installer`` plugin as git-hook
-    auto-setup.
+  ``verify-harness.sh`` from agent-harness-skill v1.11.2. The
+  CaptainHook check reads :file:`composer.json` as JSON and counts a
+  permitted ``captainhook/hook-installer`` unless :file:`composer.lock`
+  or the installed-package list lacks it, the platform comes from
+  ``PLATFORM``, then from the CI variables (``GITHUB_ACTIONS``,
+  ``GITLAB_CI``), then from the origin remote's host, then from the CI
+  configuration in the repository, and is GitHub when none of these
+  names one, and the shipped-checkpoint check finds the runner in
+  GitLab ``include: local`` files and :file:`.gitea/workflows` but not
+  in comments. Level 3 also reports a missing
+  :file:`.harness/checkpoints.yml` (a warning, or a failure when a CI
+  job runs ``run-shipped-checkpoints``) and counts an enabled
+  ``captainhook/hook-installer`` plugin as git-hook auto-setup.
 
 ..  _changelog-2-6-1:
 
