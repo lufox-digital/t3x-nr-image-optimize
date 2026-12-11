@@ -9,6 +9,56 @@
 Changelog
 =========
 
+..  _changelog-2-7-0:
+
+2.7.0
+=====
+
+-   Added: the ``sourceSet`` ViewHelper takes ``skipWebP`` and
+    ``skipAvif`` arguments that stop the WebP or AVIF sidecar from being
+    generated for the variants of one ViewHelper call (see
+    :ref:`usage-skip-formats`). A sidecar that an earlier request
+    generated for the same variant is still served. Templates that
+    set neither argument render the same markup as before.
+-   Added: PHP 8.6 is allowed in :file:`ext_emconf.php`.
+-   Security: the signature of a variant URL also covers the
+    ``skipWebP`` / ``skipAvif`` flags, so a flag added to or removed
+    from a signed URL is answered with HTTP 403 unless the variant is
+    already on disk. URLs without flags keep their signature. A URL with
+    a skip flag that an earlier version signed is refused until it is
+    signed again; flush the page cache after the update. See
+    :ref:`configuration-url-signature`.
+-   Changed: the extension title is "Image Optimization", without the
+    "Netresearch:" prefix.
+-   Changed: author and company in :file:`ext_emconf.php` and
+    :file:`composer.json` are Lufox Digital GmbH instead of Netresearch
+    DTT GmbH; the support links point to the ``lufox-digital`` GitHub
+    organisation.
+-   Changed: references to reusable workflows, container images,
+    Renovate presets and the GitHub API name the renamed organisation
+    ``lufox-digital``.
+-   Changed: the backend icons use the Lufox blue ``#2563EB`` instead
+    of the Netresearch teal ``#2F99A4``. ``module-image-optimize.svg``
+    reads the accent colour from ``--lx-icon-accent`` instead of
+    ``--nr-icon-accent``; the other icons have fixed blue fills.
+-   Changed: the copyright lines in the file headers of test fixtures
+    name Lufox Digital GmbH.
+-   Changed: :file:`Build/Scripts/verify-harness.sh` is re-synced with
+    ``verify-harness.sh`` from agent-harness-skill v1.11.2. The
+    CaptainHook check reads :file:`composer.json` as JSON and counts a
+    permitted ``captainhook/hook-installer`` unless
+    :file:`composer.lock` or the installed-package list lacks it, the
+    platform comes from ``PLATFORM``, then from the CI variables
+    (``GITHUB_ACTIONS``, ``GITLAB_CI``), then from the origin remote's
+    host, then from the CI configuration in the repository, and is
+    GitHub when none of these names one, and the shipped-checkpoint
+    check finds the runner in GitLab ``include: local`` files and
+    :file:`.gitea/workflows` but not in comments. Level 3 also reports
+    a missing :file:`.harness/checkpoints.yml` (a warning, or a failure
+    when a CI job runs ``run-shipped-checkpoints``) and counts an
+    enabled ``captainhook/hook-installer`` plugin as git-hook
+    auto-setup.
+
 ..  _changelog-2-6-1:
 
 2.6.1

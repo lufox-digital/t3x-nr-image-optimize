@@ -21,6 +21,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [2.7.0] - 2026-12-09
+
+### Added
+
+- **`skipWebP` and `skipAvif` arguments on the `sourceSet` ViewHelper** —
+  leave the WebP or AVIF sidecar out for one ViewHelper call; the flag is
+  added to every processed variant URL the call renders (an external URL
+  or a URL with a query string is rendered unchanged). Templates that set neither argument
+  render the same markup as before. The flags are not part of the variant
+  file name, so the request that creates a variant decides which sidecars
+  it gets ([#235]).
+- **PHP 8.6** is allowed in `ext_emconf.php` (`8.2.0-8.6.99`) and runs in
+  the CI test matrix ([#245]).
+
+### Changed
+
+- **The extension title is "Image Optimization"** in `ext_emconf.php`,
+  `composer.json`, `Documentation/guides.xml` and the documentation start
+  page, without the "Netresearch:" prefix ([#219]).
+- **Author and company are Lufox Digital GmbH.** `ext_emconf.php`
+  (`author`, `author_company`) and the `composer.json` `authors` entry
+  name Lufox Digital GmbH instead of Netresearch DTT GmbH, and the
+  `composer.json` `support` links point to the `lufox-digital` GitHub
+  organisation ([#254]).
+- References to reusable workflows, container images, Renovate presets
+  and the GitHub API name the renamed organisation `lufox-digital`.
+- The backend icons use the Lufox blue `#2563EB` instead of the
+  Netresearch teal `#2F99A4`. `module-image-optimize.svg` reads the
+  accent colour from `--lx-icon-accent` instead of `--nr-icon-accent`;
+  the other icons have fixed blue fills.
+- The copyright lines in the file headers of test fixtures name Lufox
+  Digital GmbH.
+- `Build/Scripts/verify-harness.sh` is re-synced with
+  `verify-harness.sh` from agent-harness-skill v1.11.2. The CaptainHook
+  check reads `composer.json` as JSON and counts a permitted
+  `captainhook/hook-installer` unless `composer.lock` or the
+  installed-package list lacks it, the platform comes from `PLATFORM`,
+  then from the CI variables (`GITHUB_ACTIONS`, `GITLAB_CI`), then from
+  the origin remote's host, then from the CI configuration in the
+  repository, and is GitHub when none of these names one, and the
+  shipped-checkpoint check finds the runner in GitLab `include: local`
+  files and `.gitea/workflows` but not in comments.
+- `Build/Scripts/verify-harness.sh` is re-synced with the agent-harness
+  skill's current `verify-harness.sh`. Level 3 now also reports a missing
+  `.harness/checkpoints.yml` (a warning, or a failure when a CI job runs
+  `run-shipped-checkpoints`) and counts an enabled
+  `captainhook/hook-installer` plugin as git-hook auto-setup.
+
+### Security
+
+- **The skip flags are part of the variant URL signature.** With
+  `skipWebP` or `skipAvif` set, the `sig` HMAC covers the variant path
+  and the flags, so a flag added to or removed from a signed URL is
+  answered with HTTP 403 unless the variant is already on disk. Before,
+  anyone could request a variant first with an added flag and so strip
+  its sidecar for every visitor. URLs without flags keep their signature.
+  A URL with a skip flag that an earlier version signed (through
+  `getResourcePath()` or by hand) is refused until it is signed again:
+  flush the page cache after updating, and pass the flags to
+  `VariantUrlSigner::sign()` where you sign URLs yourself ([#236]).
+
+[#219]: https://github.com/lufox-digital/t3x-nr-image-optimize/pull/219
+[#235]: https://github.com/lufox-digital/t3x-nr-image-optimize/pull/235
+[#236]: https://github.com/lufox-digital/t3x-nr-image-optimize/pull/236
+[#245]: https://github.com/lufox-digital/t3x-nr-image-optimize/pull/245
+[#254]: https://github.com/lufox-digital/t3x-nr-image-optimize/pull/254
+
 ## [2.6.1] - 2026-10-07
 
 ### Changed
@@ -574,7 +641,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corrected crop variant examples.
 - Improved lazy loading behavior.
 
-[Unreleased]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.6.1...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.4.2...v2.5.0

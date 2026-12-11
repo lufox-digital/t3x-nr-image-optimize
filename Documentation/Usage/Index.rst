@@ -230,7 +230,8 @@ By default the first request for a variant writes the source
 format plus a ``.webp`` and an ``.avif`` sidecar. AVIF encoding
 is the most expensive of the three. Set ``skipAvif`` and/or
 ``skipWebP`` to leave a format out for one ViewHelper call; the
-flag is added to every URL the call renders:
+flag is added to every processed variant URL the call renders. An
+external URL or a URL with a query string is rendered unchanged:
 
 ..  code-block:: html
     :caption: JPEG and WebP only, no AVIF encoding
