@@ -316,7 +316,7 @@ class Processor
      *
      * 400: not a variant URL, or the source is not an image of a supported type.
      * 404: the source does not exist or belongs to
-     *      a non-public FAL storage (the same answer, so it does not reveal which).
+     *      a non-public Local FAL storage (the same answer, so it does not reveal which).
      * 403: the URL carries no valid signature.
      * 503: the FAL storages cannot be read, so it is unknown what is public.
      */

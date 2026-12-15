@@ -21,14 +21,15 @@ use function is_string;
  *
  * The processor creates a variant only when its URL carries a valid
  * signature, so the variants that can be created on demand are the ones the
- * installation's own templates rendered (SourceSetViewHelper signs every URL
- * it builds).
+ * installation's own templates rendered (SourceSetViewHelper signs the
+ * "/processed/" URLs it builds).
  *
  * The signature is an HMAC over the URL-decoded variant path (source path,
  * mode string and extension), keyed with the installation's encryption key
  * plus a secret specific to this purpose. The skipWebP and skipAvif query
- * flags are not signed, because they can only reduce the work done for a
- * request.
+ * flags are not signed. Adding them to a signed URL reduces the work, and
+ * removing them from a URL rendered with them makes the processor create the
+ * WebP and AVIF variants that the template asked to skip.
  *
  * Changing the encryption key invalidates every signature, so pages have to
  * be rendered again (cache flush) afterwards.
@@ -42,7 +43,7 @@ final class VariantUrlSigner
 
     /**
      * Purpose-specific secret mixed into the HMAC key, so a signature issued
-     * here is never valid for another use of the encryption key.
+     * here does not validate for another use of the encryption key.
      */
     private const ADDITIONAL_SECRET = 'nr_image_optimize:processed-variant-url';
 
