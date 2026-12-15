@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\Tests\Unit\ViewHelpers;
 
+use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use Netresearch\NrImageOptimize\ViewHelpers\SourceSetViewHelper;
 use PHPUnit\Framework\TestCase;
 
@@ -79,5 +80,36 @@ class SourceSetViewHelperTest extends TestCase
 
         $this->assertStringContainsString('media="(max-width: 767px)"', $result);
         $this->assertStringContainsString('srcset="/processed/path/to/image.w360h0m0q100.jpg, /processed/path/to/image.w720h0m0q100.jpg x2"', $result);
+    }
+
+    public function testGetResourcePathSignsTheDecodedVariantPath(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] = 'test-encryption-key';
+
+        $url = $this->viewHelper->getResourcePath('/fileadmin/my image.jpg', 100, 50);
+
+        $parts = explode('?', $url, 2);
+        parse_str($parts[1] ?? '', $query);
+
+        self::assertSame('/processed/fileadmin/my image.w100h50m0q100.jpg', $parts[0]);
+        self::assertTrue(
+            (new VariantUrlSigner())->isValid($parts[0], (string) ($query[VariantUrlSigner::QUERY_PARAMETER] ?? ''))
+        );
+    }
+
+    public function testGetResourcePathKeepsSkipFlagsOutOfTheSignature(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] = 'test-encryption-key';
+
+        $url = $this->viewHelper->getResourcePath('/fileadmin/a.jpg', 100, 50, 100, true, true);
+
+        $parts = explode('?', $url, 2);
+        parse_str($parts[1] ?? '', $query);
+
+        self::assertSame('1', $query['skipAvif'] ?? null);
+        self::assertSame('1', $query['skipWebP'] ?? null);
+        self::assertTrue(
+            (new VariantUrlSigner())->isValid($parts[0], (string) ($query[VariantUrlSigner::QUERY_PARAMETER] ?? ''))
+        );
     }
 }

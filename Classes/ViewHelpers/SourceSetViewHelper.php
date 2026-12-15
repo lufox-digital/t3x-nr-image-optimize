@@ -11,9 +11,11 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\ViewHelpers;
 
+use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\PathUtility;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
+
 use function sprintf;
 
 class SourceSetViewHelper extends AbstractViewHelper
@@ -113,6 +115,14 @@ class SourceSetViewHelper extends AbstractViewHelper
         ];
 
         $queryArgs = array_filter($queryArgs);
+
+        // The processor creates a variant only for a signed URL. It verifies
+        // the signature against the URL-decoded path, so that is what is signed.
+        $signature = (new VariantUrlSigner())->sign(urldecode($url));
+
+        if ($signature !== '') {
+            $queryArgs[VariantUrlSigner::QUERY_PARAMETER] = $signature;
+        }
 
         if ($queryArgs === []) {
             return $url;
