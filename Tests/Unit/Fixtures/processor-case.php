@@ -25,7 +25,7 @@ use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
-require dirname(__DIR__, 3) . '/.build/vendor/autoload.php';
+require_once dirname(__DIR__, 3) . '/.build/vendor/autoload.php';
 
 [, $publicPath, $path, $query, $sign, $failStorages] = $argv;
 
