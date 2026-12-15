@@ -53,6 +53,10 @@ class ProcessorAccessTest extends TestCase
             imagejpeg($image, $this->publicPath . $file);
         }
 
+        mkdir($this->workDirectory . '/shared');
+        imagejpeg($image, $this->workDirectory . '/shared/s.jpg');
+        symlink($this->workDirectory . '/shared', $this->publicPath . '/linked');
+
         file_put_contents($this->publicPath . '/fileadmin/note.jpg', 'This is no image');
         file_put_contents($this->publicPath . '/fileadmin/data.txt', 'This is no image either');
     }
@@ -67,6 +71,14 @@ class ProcessorAccessTest extends TestCase
     public function testSignedRequestCreatesTheVariant(): void
     {
         $path = '/processed/fileadmin/a.w100h0m0q80.jpg';
+
+        self::assertSame(200, $this->request($path, true));
+        self::assertFileExists($this->publicPath . $path);
+    }
+
+    public function testSourceBelowASymlinkedDirectoryCreatesTheVariant(): void
+    {
+        $path = '/processed/linked/s.w100h0m0q80.jpg';
 
         self::assertSame(200, $this->request($path, true));
         self::assertFileExists($this->publicPath . $path);

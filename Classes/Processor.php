@@ -315,7 +315,7 @@ class Processor
      * Answer with an error status and stop unless the request may create a variant.
      *
      * 400: not a variant URL, or the source is not an image of a supported type.
-     * 404: the source does not exist, lies outside the public path or belongs to
+     * 404: the source does not exist or belongs to
      *      a non-public FAL storage (the same answer, so it does not reveal which).
      * 403: the URL carries no valid signature.
      * 503: the FAL storages cannot be read, so it is unknown what is public.
@@ -334,14 +334,14 @@ class Processor
             exit;
         }
 
+        // The source path starts with the public path and holds no parent directory
+        // segment, so it is inside the public path by construction. A directory
+        // below it may be a symlink to a shared location, which is allowed.
         $resolvedOriginal = realpath($this->pathOriginal);
-        $publicPath       = realpath(Environment::getPublicPath());
 
         if (
             $resolvedOriginal === false
-            || $publicPath === false
             || !is_file($resolvedOriginal)
-            || !$this->isWithin($resolvedOriginal, [$publicPath])
             || $this->isWithin($resolvedOriginal, $nonPublicRoots)
         ) {
             header(HttpUtility::HTTP_STATUS_404);
