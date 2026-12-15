@@ -79,6 +79,7 @@ class ProcessorAccessTest extends TestCase
     {
         return [
             'no signature'                   => ['/processed/fileadmin/a.w100h0m0q80.jpg', false, 403, false],
+            'NUL byte in the path'            => ['/processed/fileadmin/a%00b.w100h0m0q80.jpg', false, 400, false],
             'parent directory in the path'   => ['/processed/../outside.w100h0m0q80.jpg', true, 400, false],
             'source of a non-public storage' => ['/processed/protected/secret.w100h0m0q80.jpg', true, 404, false],
             'source that is no image'        => ['/processed/fileadmin/note.w100h0m0q80.jpg', true, 400, false],

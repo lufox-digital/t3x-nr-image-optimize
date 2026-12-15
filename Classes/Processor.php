@@ -103,7 +103,7 @@ class Processor
      * Derive paths and processing parameters from the variant URL.
      *
      * Returns false when the URL is not a variant URL: it does not match the
-     * pattern, its path contains a parent directory segment, or its extension
+     * pattern, it contains a NUL byte, its path contains a parent directory segment, or its extension
      * is not one of ALLOWED_EXTENSIONS.
      */
     private function gatherInformationBasedOnUrl(): bool
@@ -111,7 +111,8 @@ class Processor
         $information = [];
 
         if (
-            preg_match(
+            str_contains($this->variantUrl, "\0")
+            || preg_match(
                 '/^(\/processed\/)(.*)\.([0-9whqm]+)\.([a-zA-Z0-9]{1,4})$/',
                 $this->variantUrl,
                 $information
