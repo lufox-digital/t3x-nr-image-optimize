@@ -336,13 +336,16 @@ class Processor
 
         // The source path starts with the public path and holds no parent directory
         // segment, so it is inside the public path by construction. A directory
-        // below it may be a symlink to a shared location, which is allowed.
+        // below it may be a symlink to a shared location, which is allowed. The
+        // source is checked against the storage roots as requested and as resolved,
+        // so a symlink into a non-public storage and a symlink out of one both count.
         $resolvedOriginal = realpath($this->pathOriginal);
 
         if (
             $resolvedOriginal === false
             || !is_file($resolvedOriginal)
             || $this->isWithin($resolvedOriginal, $nonPublicRoots)
+            || $this->isWithin($this->pathOriginal, $nonPublicRoots)
         ) {
             header(HttpUtility::HTTP_STATUS_404);
             exit;
@@ -387,7 +390,8 @@ class Processor
     }
 
     /**
-     * Resolved base paths of the Local FAL storages that are not public.
+     * Base paths of the Local FAL storages that are not public, as configured
+     * and as resolved through symlinks.
      *
      * Returns null when the storages cannot be read.
      *
@@ -422,6 +426,8 @@ class Processor
             if (($configuration['pathType'] ?? 'relative') === 'relative') {
                 $basePath = Environment::getPublicPath() . '/' . ltrim($basePath, '/');
             }
+
+            $roots[] = rtrim($basePath, '/');
 
             $resolved = realpath($basePath);
 
