@@ -44,8 +44,9 @@ a ``sig`` parameter. The ``SourceSetViewHelper`` adds it to every URL it renders
 The signature is derived from the TYPO3 encryption key, so changing the key
 invalidates every signature and the page cache has to be flushed afterwards.
 URLs that were rendered before the update and kept in the page cache have no
-signature until then. Source files outside the public path and files of
-non-public FAL storages are never processed. Variants of such files that an
+signature until then. A URL with a parent directory segment is refused, and so
+are files of non-public FAL storages. A directory below the public path may be a
+symlink to a shared location. Variants of files of non-public storages that an
 earlier version wrote below ``public/processed/`` have to be deleted, because the
 web server delivers existing files without asking TYPO3.
 
