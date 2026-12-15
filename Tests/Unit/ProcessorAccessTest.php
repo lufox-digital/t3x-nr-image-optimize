@@ -53,6 +53,9 @@ class ProcessorAccessTest extends TestCase
             imagejpeg($image, $this->publicPath . $file);
         }
 
+        imagejpeg($image, $this->publicPath . '/fileadmin/pic.txt');
+        imagepng($image, $this->publicPath . '/fileadmin/png-as.jpg');
+
         mkdir($this->workDirectory . '/shared');
         imagejpeg($image, $this->workDirectory . '/shared/s.jpg');
         symlink($this->workDirectory . '/shared', $this->publicPath . '/linked');
@@ -90,14 +93,16 @@ class ProcessorAccessTest extends TestCase
     public static function refusedRequests(): array
     {
         return [
-            'no signature'                   => ['/processed/fileadmin/a.w100h0m0q80.jpg', false, 403, false],
-            'NUL byte in the path'            => ['/processed/fileadmin/a%00b.w100h0m0q80.jpg', false, 400, false],
-            'parent directory in the path'   => ['/processed/../outside.w100h0m0q80.jpg', true, 400, false],
-            'source of a non-public storage' => ['/processed/protected/secret.w100h0m0q80.jpg', true, 404, false],
-            'source that is no image'        => ['/processed/fileadmin/note.w100h0m0q80.jpg', true, 400, false],
-            'extension of no image type'     => ['/processed/fileadmin/data.w100h0m0q80.txt', true, 400, false],
-            'source that does not exist'     => ['/processed/fileadmin/none.w100h0m0q80.jpg', true, 404, false],
-            'storages that cannot be read'   => ['/processed/fileadmin/a.w100h0m0q80.jpg', true, 503, true],
+            'no signature'                              => ['/processed/fileadmin/a.w100h0m0q80.jpg', false, 403, false],
+            'NUL byte in the path'                      => ['/processed/fileadmin/a%00b.w100h0m0q80.jpg', false, 400, false],
+            'parent directory in the path'              => ['/processed/../outside.w100h0m0q80.jpg', true, 400, false],
+            'source of a non-public storage'            => ['/processed/protected/secret.w100h0m0q80.jpg', true, 404, false],
+            'image under an extension of no image type' => ['/processed/fileadmin/pic.w100h0m0q80.txt', true, 400, false],
+            'image of another type than its extension'  => ['/processed/fileadmin/png-as.w100h0m0q80.jpg', true, 400, false],
+            'source that is no image'                   => ['/processed/fileadmin/note.w100h0m0q80.jpg', true, 400, false],
+            'extension of no image type'                => ['/processed/fileadmin/data.w100h0m0q80.txt', true, 400, false],
+            'source that does not exist'                => ['/processed/fileadmin/none.w100h0m0q80.jpg', true, 404, false],
+            'storages that cannot be read'              => ['/processed/fileadmin/a.w100h0m0q80.jpg', true, 503, true],
         ];
     }
 

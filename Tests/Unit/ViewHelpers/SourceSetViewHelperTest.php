@@ -97,6 +97,21 @@ class SourceSetViewHelperTest extends TestCase
         );
     }
 
+    public function testGetResourcePathSignsThePathAfterUrlDecoding(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] = 'test-encryption-key';
+
+        $url = $this->viewHelper->getResourcePath('/fileadmin/my%20image.jpg', 100, 50);
+
+        $parts = explode('?', $url, 2);
+        parse_str($parts[1] ?? '', $query);
+        $signature = (string) ($query[VariantUrlSigner::QUERY_PARAMETER] ?? '');
+        $signer    = new VariantUrlSigner();
+
+        self::assertTrue($signer->isValid(urldecode($parts[0]), $signature));
+        self::assertFalse($signer->isValid($parts[0], $signature));
+    }
+
     public function testGetResourcePathKeepsSkipFlagsOutOfTheSignature(): void
     {
         $GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] = 'test-encryption-key';
