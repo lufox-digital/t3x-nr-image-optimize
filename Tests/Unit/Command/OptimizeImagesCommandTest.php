@@ -14,11 +14,10 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\Tests\Unit\Command;
 
-use ArrayIterator;
-use ArrayObject;
 use Doctrine\DBAL\Result;
 use Netresearch\NrImageOptimize\Command\OptimizeImagesCommand;
 use Netresearch\NrImageOptimize\Service\ImageOptimizer;
+use Netresearch\NrImageOptimize\Tests\Unit\CapturesPermissionChanges;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -60,6 +59,8 @@ use function unlink;
  */
 final class OptimizeImagesCommandTest extends TestCase
 {
+    use CapturesPermissionChanges;
+
     /** @var list<string> */
     private array $tempFiles = [];
 
@@ -120,19 +121,8 @@ final class OptimizeImagesCommandTest extends TestCase
         $result = $this->createMock(Result::class);
         $result->method('fetchOne')->willReturn((string) $count);
 
-        // Simulate generator behaviour via an iterator over $records.
-        $queue = new ArrayIterator($records);
-        $result->method('fetchAssociative')
-            ->willReturnCallback(static function () use ($queue): array|false {
-                if (!$queue->valid()) {
-                    return false;
-                }
-
-                $record = $queue->current();
-                $queue->next();
-
-                return $record;
-            });
+        // One record per call, then false, as the database result returns them.
+        $result->method('fetchAssociative')->willReturnOnConsecutiveCalls(...[...$records, false]);
 
         $qb = $this->createMock(QueryBuilder::class);
         $qb->method('count')->willReturnSelf();
@@ -487,12 +477,7 @@ final class OptimizeImagesCommandTest extends TestCase
         $storage = $this->createMock(ResourceStorage::class);
         $storage->method('getEvaluatePermissions')->willReturn(true);
 
-        /** @var ArrayObject<int, bool> $captured */
-        $captured = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use ($captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $file = $this->createMock(File::class);
         $file->method('getIdentifier')->willReturn('/perm.jpg');

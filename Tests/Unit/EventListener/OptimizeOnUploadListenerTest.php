@@ -17,6 +17,7 @@ namespace Netresearch\NrImageOptimize\Tests\Unit\EventListener;
 use ArrayObject;
 use Netresearch\NrImageOptimize\EventListener\OptimizeOnUploadListener;
 use Netresearch\NrImageOptimize\Service\ImageOptimizer;
+use Netresearch\NrImageOptimize\Tests\Unit\CapturesPermissionChanges;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +58,8 @@ use function unlink;
  */
 final class OptimizeOnUploadListenerTest extends TestCase
 {
+    use CapturesPermissionChanges;
+
     private OptimizeOnUploadListener $listener;
 
     private ImageOptimizer $optimizer;
@@ -143,12 +146,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: true,
         );
 
-        /** @var ArrayObject<int, bool> $captured */
-        $captured = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use ($captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);
@@ -168,12 +166,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'jpg',
         );
 
-        /** @var ArrayObject<int, bool> $captured */
-        $captured = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use ($captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $event = new AfterFileReplacedEvent($file, '/tmp/local.jpg');
 
@@ -230,12 +223,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'JPEG',
         );
 
-        /** @var ArrayObject<int, true> $setCalls */
-        $setCalls = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use ($setCalls): void {
-                $setCalls[] = true;
-            });
+        $setCalls = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);
@@ -304,12 +292,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'png',
         );
 
-        /** @var ArrayObject<int, true> $setCalls */
-        $setCalls = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use ($setCalls): void {
-                $setCalls[] = true;
-            });
+        $setCalls = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
 
@@ -344,12 +327,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: true,
         );
 
-        /** @var ArrayObject<int, bool> $captured */
-        $captured = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use ($captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $file->method('getForLocalProcessing')
             ->willThrowException(new RuntimeException('boom'));
@@ -378,12 +356,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: false,
         );
 
-        /** @var ArrayObject<int, bool> $captured */
-        $captured = new ArrayObject();
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use ($captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);

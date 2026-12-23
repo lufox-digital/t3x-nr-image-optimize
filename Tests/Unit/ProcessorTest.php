@@ -149,6 +149,42 @@ final class ProcessorTest extends TestCase
         return $query . VariantUrlSigner::QUERY_PARAMETER . '=' . $signature;
     }
 
+    /**
+     * A response double that writes every header it is given into $headers.
+     *
+     * @param ArrayObject<string, string> $headers
+     */
+    private function createHeaderCapturingResponse(ArrayObject $headers): ResponseInterface
+    {
+        $response = $this->createMock(ResponseInterface::class);
+        $response->method('withHeader')->willReturnCallback(
+            static function (string $name, string $value) use ($response, $headers): ResponseInterface {
+                $headers[$name] = $value;
+
+                return $response;
+            },
+        );
+        $response->method('withBody')->willReturn($response);
+
+        return $response;
+    }
+
+    /**
+     * Let the default processor serve a file and collect the response headers.
+     *
+     * @return ArrayObject<string, string>
+     */
+    private function captureServedHeaders(): ArrayObject
+    {
+        /** @var ArrayObject<string, string> $headers */
+        $headers = new ArrayObject();
+
+        $this->responseFactory->method('createResponse')->willReturn($this->createHeaderCapturingResponse($headers));
+        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+
+        return $headers;
+    }
+
     private function resetAllowedRootsCache(): void
     {
         $refClass = new ReflectionClass(Processor::class);
@@ -4902,20 +4938,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mime-map-' . uniqid('', true);
         file_put_contents($base, 'jpg-data');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'serveCachedVariant', $base, 'jpg');
 
@@ -4930,20 +4953,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mime-unknown-' . uniqid('', true);
         file_put_contents($base, 'raw-data');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'serveCachedVariant', $base, 'xyz');
 
@@ -4962,20 +4972,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-cc-' . uniqid('', true);
         file_put_contents($base, 'cache-control-test');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/png');
 
@@ -4990,20 +4987,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-cl-' . uniqid('', true);
         file_put_contents($base, 'exactly-19-bytes!!');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/jpeg');
 
@@ -5018,20 +5002,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-ct-' . uniqid('', true);
         file_put_contents($base, 'content-type-test');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/webp');
 
@@ -5051,20 +5022,7 @@ final class ProcessorTest extends TestCase
 
         $expectedLastModified = gmdate('D, d M Y H:i:s', $fileMtime) . ' GMT';
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/png');
 
@@ -5086,20 +5044,7 @@ final class ProcessorTest extends TestCase
         // The order is filePath THEN fileMtime, and it must be quoted
         $expectedETag = '"' . md5($base . $fileMtime) . '"';
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/jpeg');
 
@@ -5121,20 +5066,7 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mtime-branch-' . uniqid('', true);
         file_put_contents($base, 'mtime-branch-test');
 
-        /** @var ArrayObject<string, string> $capturedHeaders */
-        $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
+        $capturedHeaders = $this->captureServedHeaders();
 
         $result = $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/png');
 
@@ -5488,15 +5420,7 @@ final class ProcessorTest extends TestCase
 
         /** @var ArrayObject<string, string> $capturedHeaders */
         $capturedHeaders = new ArrayObject();
-        $response        = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
-                $capturedHeaders[$name] = $value;
-
-                return $response;
-            },
-        );
-        $response->method('withBody')->willReturn($response);
+        $response        = $this->createHeaderCapturingResponse($capturedHeaders);
 
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
