@@ -502,9 +502,48 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
     }
 
     /**
-     * Insert a Local-driver storage whose base path is relative to the public path.
+     * A storage with an absolute base path outside the public root: that
+     * directory is an allowed root, the directory next to it is not. Both
+     * are reached through a symlink in the public root.
      */
-    private function insertLocalStorage(int $uid, string $basePath, bool $isPublic): void
+    #[Test]
+    public function absoluteStorageBasePathAllowsOnlyFilesInsideIt(): void
+    {
+        $publicPath = Environment::getPublicPath();
+        $fixture    = $publicPath . '/typo3temp/nr-pio-fixture/test-image.png';
+
+        foreach (['absolute-storage', 'beside-the-storage'] as $directory) {
+            self::assertTrue(mkdir($this->externalMount . '/' . $directory));
+            self::assertTrue(copy($fixture, $this->externalMount . '/' . $directory . '/test-image.png'));
+            $this->replaceDirWithSymlink($publicPath . '/' . $directory, $this->externalMount . '/' . $directory);
+        }
+
+        $this->insertLocalStorage(1, 'fileadmin/', true);
+        $this->insertLocalStorage(2, $this->externalMount . '/absolute-storage/', true, 'absolute');
+        $this->resetAllowedRootsCache();
+
+        try {
+            $inside = $this->get(Processor::class)->generateAndSend(
+                $this->signedVariantRequest('/processed/absolute-storage/test-image.w50h38m0q80.png'),
+            );
+            $outside = $this->get(Processor::class)->generateAndSend(
+                $this->signedVariantRequest('/processed/beside-the-storage/test-image.w50h38m0q80.png'),
+            );
+        } finally {
+            $this->removeRecursive($publicPath . '/absolute-storage');
+            $this->removeRecursive($publicPath . '/beside-the-storage');
+        }
+
+        self::assertSame(200, $inside->getStatusCode());
+        self::assertSame(400, $outside->getStatusCode());
+        self::assertFileDoesNotExist($this->externalMount . '/processed/beside-the-storage/test-image.w50h38m0q80.png');
+    }
+
+    /**
+     * Insert a Local-driver storage. The base path is relative to the public
+     * path unless the path type is "absolute".
+     */
+    private function insertLocalStorage(int $uid, string $basePath, bool $isPublic, string $pathType = 'relative'): void
     {
         $this->get(ConnectionPool::class)
             ->getConnectionForTable('sys_file_storage')
@@ -516,7 +555,7 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
                 'configuration' => '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'
                     . '<T3FlexForms><data><sheet index="sDEF"><language index="lDEF">'
                     . '<field index="basePath"><value index="vDEF">' . $basePath . '</value></field>'
-                    . '<field index="pathType"><value index="vDEF">relative</value></field>'
+                    . '<field index="pathType"><value index="vDEF">' . $pathType . '</value></field>'
                     . '<field index="caseSensitive"><value index="vDEF">1</value></field>'
                     . '</language></sheet></data></T3FlexForms>',
                 'is_browsable' => 1,
