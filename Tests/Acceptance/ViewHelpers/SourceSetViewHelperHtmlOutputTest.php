@@ -95,7 +95,11 @@ final class SourceSetViewHelperHtmlOutputTest extends TestCase
 
         $item = $elements->item(0);
 
-        return $item instanceof DOMElement ? $item : null;
+        if ($item instanceof DOMElement) {
+            return $item;
+        }
+
+        return null;
     }
 
     // ──────────────────────────────────────────────────
@@ -807,11 +811,21 @@ final class SourceSetViewHelperHtmlOutputTest extends TestCase
 
         self::assertCount($expectedUrls, array_unique($urls), 'Unexpected number of distinct candidate URLs: ' . implode(' | ', $urls));
 
+        $expectedSkipWebP = null;
+        if ($skipWebP) {
+            $expectedSkipWebP = '1';
+        }
+
+        $expectedSkipAvif = null;
+        if ($skipAvif) {
+            $expectedSkipAvif = '1';
+        }
+
         foreach ($urls as $url) {
             $query = $this->parseQuery($url);
 
-            self::assertSame($skipWebP ? '1' : null, $query['skipWebP'] ?? null, 'skipWebP flag on ' . $url);
-            self::assertSame($skipAvif ? '1' : null, $query['skipAvif'] ?? null, 'skipAvif flag on ' . $url);
+            self::assertSame($expectedSkipWebP, $query['skipWebP'] ?? null, 'skipWebP flag on ' . $url);
+            self::assertSame($expectedSkipAvif, $query['skipAvif'] ?? null, 'skipAvif flag on ' . $url);
         }
     }
 

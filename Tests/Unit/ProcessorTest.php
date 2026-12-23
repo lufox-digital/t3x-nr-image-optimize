@@ -142,8 +142,11 @@ final class ProcessorTest extends TestCase
             is_string($flags['skipAvif'] ?? null) && (bool) $flags['skipAvif'],
         );
 
-        return ($query === '' ? '' : $query . '&')
-            . VariantUrlSigner::QUERY_PARAMETER . '=' . $signature;
+        if ($query !== '') {
+            $query .= '&';
+        }
+
+        return $query . VariantUrlSigner::QUERY_PARAMETER . '=' . $signature;
     }
 
     private function resetAllowedRootsCache(): void
@@ -297,7 +300,10 @@ final class ProcessorTest extends TestCase
             'options' => [],
         ]);
 
-        $invocationRule = $expectedCallCount !== null ? self::exactly($expectedCallCount) : self::atLeastOnce();
+        $invocationRule = self::atLeastOnce();
+        if ($expectedCallCount !== null) {
+            $invocationRule = self::exactly($expectedCallCount);
+        }
 
         $image->expects($invocationRule)->method('save')->willReturnCallback(
             static function (?string $path = null, mixed ...$options) use ($capture, $image, $writeContents, $allowedPaths, $webpError, $avifError): ImageInterface {
@@ -2365,7 +2371,10 @@ final class ProcessorTest extends TestCase
         // (realpath-resolved so macOS /tmp -> /private/tmp works).
         $sysTemp    = realpath(sys_get_temp_dir());
         $parent     = dirname($tempDir);
-        $realParent = realpath($parent) !== false ? realpath($parent) : $parent;
+        $realParent = $parent;
+        if (realpath($parent) !== false) {
+            $realParent = realpath($parent);
+        }
 
         if ($sysTemp === false || $realParent !== $sysTemp) {
             throw new RuntimeException(sprintf(
@@ -3176,22 +3185,36 @@ final class ProcessorTest extends TestCase
         $variantDir       = $options['variantDir'] ?? 'processed';
         $createVariantDir = $options['createVariantDir'] ?? true;
 
-        $processingMode = $targetHeight === null ? 1 : 0;
-        $targetWidth    = 400;
-        $targetQuality  = 80;
+        $processingMode = 0;
+        if ($targetHeight === null) {
+            $processingMode = 1;
+        }
 
-        $tempDir = sys_get_temp_dir() . '/' . $prefix . uniqid('', true);
-        mkdir($createVariantDir ? $tempDir . '/' . $variantDir : $tempDir, 0o777, true);
+        $targetWidth   = 400;
+        $targetQuality = 80;
+
+        $tempDir    = sys_get_temp_dir() . '/' . $prefix . uniqid('', true);
+        $createdDir = $tempDir;
+        if ($createVariantDir) {
+            $createdDir .= '/' . $variantDir;
+        }
+
+        mkdir($createdDir, 0o777, true);
 
         $originalPath = $tempDir . '/original.' . $extension;
         file_put_contents($originalPath, 'fake-image-data');
+
+        $heightPart = '';
+        if ($targetHeight !== null) {
+            $heightPart = 'h' . $targetHeight;
+        }
 
         $variantPath = sprintf(
             '%s/%s/original.w%d%sm%dq%d.%s',
             $tempDir,
             $variantDir,
             $targetWidth,
-            $targetHeight !== null ? 'h' . $targetHeight : '',
+            $heightPart,
             $processingMode,
             $targetQuality,
             $extension,
@@ -3880,12 +3903,13 @@ final class ProcessorTest extends TestCase
         $imageReader = $this->createMock(ImageReaderInterface::class);
         $imageReader->method('read')->willReturn($image);
 
-        $dispatchedEvents = [];
-        $eventDispatcher  = $this->createMock(EventDispatcherInterface::class);
+        /** @var ArrayObject<int, object> $events */
+        $events          = new ArrayObject();
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
         $eventDispatcher->expects(self::exactly(2))
             ->method('dispatch')
-            ->willReturnCallback(static function (object $event) use (&$dispatchedEvents): object {
-                $dispatchedEvents[] = $event;
+            ->willReturnCallback(static function (object $event) use ($events): object {
+                $events[] = $event;
 
                 return $event;
             });
@@ -3910,6 +3934,7 @@ final class ProcessorTest extends TestCase
         $instance->generateAndSend($request);
 
         // First event: ImageProcessedEvent from processAndRespond
+        $dispatchedEvents = $events->getArrayCopy();
         self::assertCount(2, $dispatchedEvents);
         self::assertInstanceOf(ImageProcessedEvent::class, $dispatchedEvents[0]);
         self::assertSame('jpg', $dispatchedEvents[0]->extension);
@@ -4310,17 +4335,18 @@ final class ProcessorTest extends TestCase
         $streamFactory = $this->createMock(StreamFactoryInterface::class);
         $streamFactory->method('createStream')->willReturn($stream);
 
-        $logger         = $this->createMock(LoggerInterface::class);
-        $warningCallIdx = 0;
+        $logger = $this->createMock(LoggerInterface::class);
+        /** @var ArrayObject<int, array<array-key, mixed>> $warningContexts */
+        $warningContexts = new ArrayObject();
         $logger->expects(self::exactly(10))
             ->method('warning')
             ->with(
                 'Lock acquire attempt failed',
-                self::callback(static function (array $context) use (&$warningCallIdx, $lockError): bool {
-                    ++$warningCallIdx;
+                self::callback(static function (array $context) use ($warningContexts, $lockError): bool {
+                    $warningContexts[] = $context;
 
                     return isset($context['attempt'], $context['exception'])
-                        && $context['attempt'] === $warningCallIdx
+                        && $context['attempt'] === $warningContexts->count()
                         && $context['exception'] === $lockError;
                 }),
             );
@@ -4361,10 +4387,11 @@ final class ProcessorTest extends TestCase
             avifError: $avifException,
         );
 
-        $logger    = $this->createMock(LoggerInterface::class);
-        $loggedMsg = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        /** @var ArrayObject<int, array{message: string, context: array<array-key, mixed>}> $loggedMsg */
+        $loggedMsg = new ArrayObject();
         $logger->method('warning')
-            ->willReturnCallback(static function (string $msg, array $ctx) use (&$loggedMsg): void {
+            ->willReturnCallback(static function (string $msg, array $ctx) use ($loggedMsg): void {
                 $loggedMsg[] = ['message' => $msg, 'context' => $ctx];
             });
 
@@ -4373,14 +4400,14 @@ final class ProcessorTest extends TestCase
         $this->invokeProcessAndRespond($scenario);
 
         // Verify WebP warning was logged with correct path and exception
-        $webpWarnings = array_filter($loggedMsg, static fn (array $entry): bool => $entry['message'] === 'WebP variant generation failed for "{path}"');
+        $webpWarnings = array_filter($loggedMsg->getArrayCopy(), static fn (array $entry): bool => $entry['message'] === 'WebP variant generation failed for "{path}"');
         self::assertNotEmpty($webpWarnings, 'Expected WebP warning log');
         $webpWarning = array_values($webpWarnings)[0];
         self::assertSame($scenario['variantPath'], $webpWarning['context']['path']);
         self::assertSame($webpException, $webpWarning['context']['exception']);
 
         // Verify AVIF warning was logged with correct path and exception
-        $avifWarnings = array_filter($loggedMsg, static fn (array $entry): bool => $entry['message'] === 'AVIF variant generation failed for "{path}"');
+        $avifWarnings = array_filter($loggedMsg->getArrayCopy(), static fn (array $entry): bool => $entry['message'] === 'AVIF variant generation failed for "{path}"');
         self::assertNotEmpty($avifWarnings, 'Expected AVIF warning log');
         $avifWarning = array_values($avifWarnings)[0];
         self::assertSame($scenario['variantPath'], $avifWarning['context']['path']);
@@ -4875,10 +4902,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mime-map-' . uniqid('', true);
         file_put_contents($base, 'jpg-data');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -4902,10 +4930,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mime-unknown-' . uniqid('', true);
         file_put_contents($base, 'raw-data');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -4933,10 +4962,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-cc-' . uniqid('', true);
         file_put_contents($base, 'cache-control-test');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -4960,10 +4990,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-cl-' . uniqid('', true);
         file_put_contents($base, 'exactly-19-bytes!!');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -4987,10 +5018,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-ct-' . uniqid('', true);
         file_put_contents($base, 'content-type-test');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -5019,10 +5051,11 @@ final class ProcessorTest extends TestCase
 
         $expectedLastModified = gmdate('D, d M Y H:i:s', $fileMtime) . ' GMT';
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -5053,10 +5086,11 @@ final class ProcessorTest extends TestCase
         // The order is filePath THEN fileMtime, and it must be quoted
         $expectedETag = '"' . md5($base . $fileMtime) . '"';
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -5087,10 +5121,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-mtime-branch-' . uniqid('', true);
         file_put_contents($base, 'mtime-branch-test');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -5107,9 +5142,10 @@ final class ProcessorTest extends TestCase
         self::assertArrayHasKey('Last-Modified', $capturedHeaders);
         self::assertArrayHasKey('ETag', $capturedHeaders);
         // Last-Modified must end with ' GMT'
-        self::assertStringEndsWith(' GMT', $capturedHeaders['Last-Modified']);
+        $lastModified = (string) $capturedHeaders['Last-Modified'];
+        self::assertStringEndsWith(' GMT', $lastModified);
         // Last-Modified must contain the date (not just ' GMT')
-        self::assertNotSame(' GMT', $capturedHeaders['Last-Modified']);
+        self::assertNotSame(' GMT', $lastModified);
 
         unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
@@ -5450,10 +5486,11 @@ final class ProcessorTest extends TestCase
         $base = sys_get_temp_dir() . '/nr-pio-out-mime-' . uniqid('', true);
         file_put_contents($base, 'png-data');
 
-        $capturedHeaders = [];
+        /** @var ArrayObject<string, string> $capturedHeaders */
+        $capturedHeaders = new ArrayObject();
         $response        = $this->createMock(ResponseInterface::class);
         $response->method('withHeader')->willReturnCallback(
-            static function (string $name, string $value) use ($response, &$capturedHeaders): ResponseInterface {
+            static function (string $name, string $value) use ($response, $capturedHeaders): ResponseInterface {
                 $capturedHeaders[$name] = $value;
 
                 return $response;
@@ -5752,7 +5789,13 @@ final class ProcessorTest extends TestCase
 
             $extensionConfiguration = self::createStub(ExtensionConfiguration::class);
             $extensionConfiguration->method('get')->willReturnCallback(
-                static fn (string $extension, string $path = ''): mixed => $path === 'additionalTrustedStorageSymlinks' ? '_processed_' : null,
+                static function (string $extension, string $path = ''): mixed {
+                    if ($path === 'additionalTrustedStorageSymlinks') {
+                        return '_processed_';
+                    }
+
+                    return null;
+                },
             );
 
             $processor = $this->createProcessor(storageRepository: $storageRepository);

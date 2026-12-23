@@ -477,7 +477,11 @@ final class ProcessingMiddlewareRoutingTest extends TestCase
             true,
         );
 
-        return $jpeg !== false ? $jpeg : "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\xFF\xD9";
+        if ($jpeg !== false) {
+            return $jpeg;
+        }
+
+        return "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\xFF\xD9";
     }
 
     /**

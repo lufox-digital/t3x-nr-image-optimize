@@ -186,7 +186,10 @@ final class SourceSetViewHelper extends AbstractViewHelper
         $path          = $this->getArgPath();
         $jsLazy        = $this->useJsLazyLoad();
 
-        $aspectRatio = ($width > 0 && $height > 0) ? $height / $width : 0.0;
+        $aspectRatio = 0.0;
+        if ($width > 0 && $height > 0) {
+            $aspectRatio = $height / $width;
+        }
 
         $srcsetEntries = [];
 
@@ -200,7 +203,10 @@ final class SourceSetViewHelper extends AbstractViewHelper
         $srcPath = $this->getVariantUrl($path, $width, $height);
 
         $sizes      = $this->arguments['sizes'] ?? self::DEFAULT_SIZES;
-        $sizesValue = is_string($sizes) ? $sizes : self::DEFAULT_SIZES;
+        $sizesValue = self::DEFAULT_SIZES;
+        if (is_string($sizes)) {
+            $sizesValue = $sizes;
+        }
 
         $props          = $this->buildImageAttributes($srcPath, $srcSet, $width, $height, $jsLazy);
         $props['sizes'] = $sizesValue;
@@ -306,8 +312,13 @@ final class SourceSetViewHelper extends AbstractViewHelper
      */
     private function buildImageAttributes(string $srcPath, string $srcSet, int $width, int $height, bool $jsLazy): array
     {
+        $src = $srcPath;
+        if ($jsLazy) {
+            $src = self::LAZY_LOAD_PLACEHOLDER;
+        }
+
         return [
-            'src'           => $jsLazy ? self::LAZY_LOAD_PLACEHOLDER : $srcPath,
+            'src'           => $src,
             'srcset'        => $srcSet,
             'width'         => $width,
             'height'        => $height,
@@ -363,7 +374,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
      */
     private function calculateVariantHeight(int $variantWidth, float $aspectRatio): int
     {
-        return $aspectRatio > 0 ? (int) round($variantWidth * $aspectRatio) : 0;
+        if ($aspectRatio > 0) {
+            return (int) round($variantWidth * $aspectRatio);
+        }
+
+        return 0;
     }
 
     /**
@@ -376,10 +391,20 @@ final class SourceSetViewHelper extends AbstractViewHelper
         $variants = $this->arguments['widthVariants'] ?? self::DEFAULT_WIDTH_VARIANTS;
 
         if (is_array($variants)) {
-            $widths = array_map(static fn (mixed $v): int => is_numeric($v) ? (int) $v : 0, $variants);
+            $widths = array_map(static function (mixed $v): int {
+                if (is_numeric($v)) {
+                    return (int) $v;
+                }
+
+                return 0;
+            }, $variants);
         } else {
-            $variantString = is_string($variants) ? $variants : '';
-            $widths        = array_map(intval(...), array_map(trim(...), explode(',', $variantString)));
+            $variantString = '';
+            if (is_string($variants)) {
+                $variantString = $variants;
+            }
+
+            $widths = array_map(intval(...), array_map(trim(...), explode(',', $variantString)));
         }
 
         $widths = $this->validateWidthVariants($widths);
@@ -399,7 +424,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $validWidths = array_unique(array_filter($widths, static fn (int $width): bool => $width > 0));
 
-        return $validWidths === [] ? self::DEFAULT_WIDTH_VARIANTS : $validWidths;
+        if ($validWidths === []) {
+            return self::DEFAULT_WIDTH_VARIANTS;
+        }
+
+        return $validWidths;
     }
 
     /**
@@ -614,7 +643,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $width = $this->arguments['width'] ?? 0;
 
-        return (int) floor(is_numeric($width) ? (float) $width : 0);
+        if (!is_numeric($width)) {
+            return 0;
+        }
+
+        return (int) floor((float) $width);
     }
 
     /**
@@ -626,7 +659,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $height = $this->arguments['height'] ?? 0;
 
-        return (int) floor(is_numeric($height) ? (float) $height : 0);
+        if (!is_numeric($height)) {
+            return 0;
+        }
+
+        return (int) floor((float) $height);
     }
 
     /**
@@ -659,7 +696,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
 
         $computedHeight = (int) round($width * $ratio);
 
-        return $computedHeight > 0 ? $computedHeight : $height;
+        if ($computedHeight > 0) {
+            return $computedHeight;
+        }
+
+        return $height;
     }
 
     /**
@@ -679,8 +720,15 @@ final class SourceSetViewHelper extends AbstractViewHelper
         $rawWidth  = $image->getProperty('width');
         $rawHeight = $image->getProperty('height');
 
-        $originalWidth  = is_numeric($rawWidth) ? (int) $rawWidth : 0;
-        $originalHeight = is_numeric($rawHeight) ? (int) $rawHeight : 0;
+        $originalWidth = 0;
+        if (is_numeric($rawWidth)) {
+            $originalWidth = (int) $rawWidth;
+        }
+
+        $originalHeight = 0;
+        if (is_numeric($rawHeight)) {
+            $originalHeight = (int) $rawHeight;
+        }
 
         if ($originalWidth <= 0 || $originalHeight <= 0) {
             return null;
@@ -688,7 +736,10 @@ final class SourceSetViewHelper extends AbstractViewHelper
 
         $originalRatio = $originalHeight / $originalWidth;
         $rawCrop       = $image->getProperty('crop');
-        $cropJson      = is_string($rawCrop) ? $rawCrop : '';
+        $cropJson      = '';
+        if (is_string($rawCrop)) {
+            $cropJson = $rawCrop;
+        }
 
         if ($cropJson === '') {
             return $originalRatio;
@@ -701,9 +752,10 @@ final class SourceSetViewHelper extends AbstractViewHelper
         }
 
         $variantData = $data[$cropVariant] ?? null;
-        $area        = (is_array($variantData) && array_key_exists('cropArea', $variantData))
-            ? $variantData['cropArea']
-            : ($data['cropArea'] ?? null);
+        $area        = $data['cropArea'] ?? null;
+        if (is_array($variantData) && array_key_exists('cropArea', $variantData)) {
+            $area = $variantData['cropArea'];
+        }
 
         if (!is_array($area) || !array_key_exists('width', $area) || !array_key_exists('height', $area)) {
             return $originalRatio;
@@ -712,8 +764,15 @@ final class SourceSetViewHelper extends AbstractViewHelper
         $rawCropWidth  = $area['width'];
         $rawCropHeight = $area['height'];
 
-        $cropWidthRatio  = is_numeric($rawCropWidth) ? (float) $rawCropWidth : 0.0;
-        $cropHeightRatio = is_numeric($rawCropHeight) ? (float) $rawCropHeight : 0.0;
+        $cropWidthRatio = 0.0;
+        if (is_numeric($rawCropWidth)) {
+            $cropWidthRatio = (float) $rawCropWidth;
+        }
+
+        $cropHeightRatio = 0.0;
+        if (is_numeric($rawCropHeight)) {
+            $cropHeightRatio = (float) $rawCropHeight;
+        }
 
         if ($cropWidthRatio <= 0.0 || $cropHeightRatio <= 0.0) {
             return $originalRatio;
@@ -731,7 +790,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $cropVariant = $this->arguments['cropVariant'] ?? 'default';
 
-        return is_string($cropVariant) && $cropVariant !== '' ? $cropVariant : 'default';
+        if (is_string($cropVariant) && $cropVariant !== '') {
+            return $cropVariant;
+        }
+
+        return 'default';
     }
 
     /**
@@ -743,7 +806,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $path = $this->arguments['path'] ?? '';
 
-        return is_string($path) ? $path : '';
+        if (is_string($path)) {
+            return $path;
+        }
+
+        return '';
     }
 
     /**
@@ -817,7 +884,10 @@ final class SourceSetViewHelper extends AbstractViewHelper
     private function getArgFetchpriority(): string
     {
         $raw   = $this->arguments['fetchpriority'] ?? '';
-        $value = is_string($raw) ? trim($raw) : '';
+        $value = '';
+        if (is_string($raw)) {
+            $value = trim($raw);
+        }
 
         if ($value === '') {
             return '';
@@ -842,7 +912,11 @@ final class SourceSetViewHelper extends AbstractViewHelper
     {
         $value = $this->arguments[$name] ?? '';
 
-        return is_string($value) ? trim($value) : '';
+        if (is_string($value)) {
+            return trim($value);
+        }
+
+        return '';
     }
 
     /**

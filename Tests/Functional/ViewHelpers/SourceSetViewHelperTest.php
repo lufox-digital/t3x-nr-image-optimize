@@ -252,8 +252,19 @@ final class SourceSetViewHelperTest extends FunctionalTestCase
 
         $src = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
         parse_str((string) parse_url($src, PHP_URL_QUERY), $query);
-        self::assertSame($skipWebP ? '1' : null, $query['skipWebP'] ?? null, $src);
-        self::assertSame($skipAvif ? '1' : null, $query['skipAvif'] ?? null, $src);
+
+        $expectedSkipWebP = null;
+        if ($skipWebP) {
+            $expectedSkipWebP = '1';
+        }
+
+        $expectedSkipAvif = null;
+        if ($skipAvif) {
+            $expectedSkipAvif = '1';
+        }
+
+        self::assertSame($expectedSkipWebP, $query['skipWebP'] ?? null, $src);
+        self::assertSame($expectedSkipAvif, $query['skipAvif'] ?? null, $src);
 
         $response = $this->get(Processor::class)->generateAndSend(
             new ServerRequest(new Uri('https://example.com' . $src)),

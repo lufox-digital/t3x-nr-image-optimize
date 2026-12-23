@@ -231,8 +231,12 @@ final class ProcessorFuzzTest extends TestCase
             // Verify resolved paths do not escape the public root
             assert(is_string($result['pathOriginal']));
             $resolvedDir = realpath(dirname($result['pathOriginal']));
-            $resolved    = $resolvedDir !== false ? $resolvedDir : $result['pathOriginal'];
-            $publicPath  = Environment::getPublicPath();
+            $resolved    = $result['pathOriginal'];
+            if ($resolvedDir !== false) {
+                $resolved = $resolvedDir;
+            }
+
+            $publicPath = Environment::getPublicPath();
 
             if ($publicPath !== '') {
                 self::assertStringStartsWith(

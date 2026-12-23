@@ -1084,7 +1084,11 @@ final class SystemRequirementsServiceTest extends TestCase
         $ok = version_compare($typo3, '13.4.0', '>=');
 
         // The status must match the version comparison — 'success' when ok, 'error' when not
-        $expectedStatus = $ok ? 'success' : 'error';
+        $expectedStatus = 'error';
+        if ($ok) {
+            $expectedStatus = 'success';
+        }
+
         self::assertSame($expectedStatus, $item['status'], sprintf("TYPO3 version %s should map to status '%s'", $typo3, $expectedStatus));
 
         // Also verify the icon/badge are consistent
@@ -1162,8 +1166,15 @@ final class SystemRequirementsServiceTest extends TestCase
         $disabled    = $this->callMethod('parseDisabledFunctions', ini_get('disable_functions'));
         $execAllowed = function_exists('shell_exec') && !in_array('shell_exec', $disabled, true);
 
-        $expectedStatus     = $execAllowed ? 'success' : 'warning';
-        $expectedCurrentKey = $execAllowed ? 'sysreq.enabled' : 'sysreq.disabled';
+        $expectedStatus = 'warning';
+        if ($execAllowed) {
+            $expectedStatus = 'success';
+        }
+
+        $expectedCurrentKey = 'sysreq.disabled';
+        if ($execAllowed) {
+            $expectedCurrentKey = 'sysreq.enabled';
+        }
 
         self::assertSame($expectedStatus, $execItem['status']);
         self::assertSame($expectedCurrentKey, $execItem['currentKey']);

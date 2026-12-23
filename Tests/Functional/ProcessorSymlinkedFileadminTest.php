@@ -520,10 +520,10 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
                     . '<field index="caseSensitive"><value index="vDEF">1</value></field>'
                     . '</language></sheet></data></T3FlexForms>',
                 'is_browsable' => 1,
-                'is_public'    => $isPublic ? 1 : 0,
+                'is_public'    => (int) $isPublic,
                 'is_writable'  => 1,
                 'is_online'    => 1,
-                'is_default'   => $uid === 1 ? 1 : 0,
+                'is_default'   => (int) ($uid === 1),
             ]);
     }
 

@@ -47,8 +47,11 @@ trait SignedVariantRequestTrait
             is_string($flags['skipAvif'] ?? null) && (bool) $flags['skipAvif'],
         );
 
-        $query = ($query === '' ? '' : $query . '&')
-            . VariantUrlSigner::QUERY_PARAMETER . '=' . $signature;
+        if ($query !== '') {
+            $query .= '&';
+        }
+
+        $query .= VariantUrlSigner::QUERY_PARAMETER . '=' . $signature;
 
         return new ServerRequest(new Uri('https://example.com' . $path . '?' . $query));
     }

@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\Tests\Unit\Command;
 
+use ArrayIterator;
+use ArrayObject;
 use Doctrine\DBAL\Result;
 use Netresearch\NrImageOptimize\Command\AnalyzeImagesCommand;
 use Netresearch\NrImageOptimize\Service\ImageOptimizer;
@@ -110,14 +112,17 @@ final class AnalyzeImagesCommandTest extends TestCase
         $result = $this->createMock(Result::class);
         $result->method('fetchOne')->willReturn((string) $count);
 
-        $queue = $records;
+        $queue = new ArrayIterator($records);
         $result->method('fetchAssociative')
-            ->willReturnCallback(static function () use (&$queue): array|false {
-                if ($queue === []) {
+            ->willReturnCallback(static function () use ($queue): array|false {
+                if (!$queue->valid()) {
                     return false;
                 }
 
-                return array_shift($queue);
+                $record = $queue->current();
+                $queue->next();
+
+                return $record;
             });
 
         $qb = $this->createMock(QueryBuilder::class);
@@ -369,9 +374,10 @@ final class AnalyzeImagesCommandTest extends TestCase
         $storage = $this->createMock(ResourceStorage::class);
         $storage->method('getEvaluatePermissions')->willReturn(true);
 
-        $captured = [];
+        /** @var ArrayObject<int, bool> $captured */
+        $captured = new ArrayObject();
         $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use (&$captured): void {
+            ->willReturnCallback(function (bool $value) use ($captured): void {
                 $captured[] = $value;
             });
 
@@ -397,6 +403,6 @@ final class AnalyzeImagesCommandTest extends TestCase
         $tester = new CommandTester($command);
         $tester->execute([]);
 
-        self::assertSame([false, true], $captured);
+        self::assertSame([false, true], $captured->getArrayCopy());
     }
 }

@@ -135,8 +135,15 @@ final readonly class VariantUrlSigner
     private function hasEncryptionKey(): bool
     {
         $configuration = $GLOBALS['TYPO3_CONF_VARS'] ?? null;
-        $system        = is_array($configuration) ? ($configuration['SYS'] ?? null) : null;
-        $key           = is_array($system) ? ($system['encryptionKey'] ?? null) : null;
+        $system        = null;
+        if (is_array($configuration)) {
+            $system = $configuration['SYS'] ?? null;
+        }
+
+        $key = null;
+        if (is_array($system)) {
+            $key = $system['encryptionKey'] ?? null;
+        }
 
         return is_string($key) && $key !== '';
     }

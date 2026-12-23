@@ -307,19 +307,15 @@ final class MaintenanceController extends ActionController implements LoggerAwar
             $newestFile = $this->updateTimestampRecord($newestFile, $file->getFilename(), $mtime, false);
         }
 
-        foreach ($largestFiles as &$largestFile) {
-            $largestFile['sizeHuman'] = $this->formatBytes($largestFile['size']);
+        foreach ($largestFiles as $index => $largestFile) {
+            $largestFiles[$index]['sizeHuman'] = $this->formatBytes($largestFile['size']);
         }
-
-        unset($largestFile);
 
         uasort($fileTypes, static fn (array $a, array $b): int => $b['size'] <=> $a['size']);
 
-        foreach ($fileTypes as &$typeData) {
-            $typeData['sizeHuman'] = $this->formatBytes($typeData['size']);
+        foreach ($fileTypes as $extension => $typeData) {
+            $fileTypes[$extension]['sizeHuman'] = $this->formatBytes($typeData['size']);
         }
-
-        unset($typeData);
 
         return [
             'count'        => $count,
@@ -492,8 +488,12 @@ final class MaintenanceController extends ActionController implements LoggerAwar
     {
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
         $bytes = max($bytes, 0);
-        $pow   = $bytes > 0 ? (int) floor(log($bytes, 1024)) : 0;
-        $pow   = min($pow, count($units) - 1);
+        $pow   = 0;
+        if ($bytes > 0) {
+            $pow = (int) floor(log($bytes, 1024));
+        }
+
+        $pow = min($pow, count($units) - 1);
 
         return round($bytes / (1024 ** $pow), 2) . ' ' . $units[$pow];
     }
@@ -506,10 +506,11 @@ final class MaintenanceController extends ActionController implements LoggerAwar
     private function getLanguageService(): LanguageService
     {
         $backendUser = $GLOBALS['BE_USER'] ?? null;
+        if (!$backendUser instanceof AbstractUserAuthentication) {
+            $backendUser = null;
+        }
 
-        return $this->languageServiceFactory->createFromUserPreferences(
-            $backendUser instanceof AbstractUserAuthentication ? $backendUser : null,
-        );
+        return $this->languageServiceFactory->createFromUserPreferences($backendUser);
     }
 
     /**

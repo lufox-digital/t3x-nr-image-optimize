@@ -74,7 +74,7 @@ final class ImageOptimizer
         }
 
         $sizeBefore = @filesize($localPath);
-        $before     = $sizeBefore === false ? 0 : $sizeBefore;
+        $before     = (int) $sizeBefore;
 
         try {
             if ($dryRun) {
@@ -98,7 +98,7 @@ final class ImageOptimizer
             }
 
             $sizeAfter = @filesize($workPath);
-            $after     = $sizeAfter === false ? 0 : $sizeAfter;
+            $after     = (int) $sizeAfter;
             if ($after < $before) {
                 $file->getStorage()->replaceFile($file, $workPath);
 
@@ -162,7 +162,7 @@ final class ImageOptimizer
         }
 
         $sizeBefore = @filesize($localPath);
-        $before     = $sizeBefore === false ? 0 : $sizeBefore;
+        $before     = (int) $sizeBefore;
 
         try {
             $args = match ($tool['name']) {
@@ -180,7 +180,7 @@ final class ImageOptimizer
             }
 
             $sizeAfter = @filesize($localPath);
-            $after     = $sizeAfter === false ? 0 : $sizeAfter;
+            $after     = (int) $sizeAfter;
 
             if ($after < $before) {
                 return [
@@ -271,7 +271,11 @@ final class ImageOptimizer
         // unavailable. Falling back to `which` would silently mask a
         // misconfigured override and invoke a different binary.
         if (is_string($override) && $override !== '') {
-            return is_file($override) && is_executable($override) ? $override : null;
+            if (is_file($override) && is_executable($override)) {
+                return $override;
+            }
+
+            return null;
         }
 
         $process = new Process(['which', $binary]);
@@ -308,7 +312,7 @@ final class ImageOptimizer
 
         try {
             $sizeBefore = @filesize($localPath);
-            $before     = $sizeBefore === false ? 0 : $sizeBefore;
+            $before     = (int) $sizeBefore;
             if ($before < $minSize) {
                 return ['optimized' => false, 'savedBytes' => 0, 'before' => $before, 'after' => $before, 'tool' => null];
             }
@@ -322,8 +326,15 @@ final class ImageOptimizer
             } else {
                 $widthProperty  = $file->getProperty('width');
                 $heightProperty = $file->getProperty('height');
-                $w              = is_numeric($widthProperty) ? (int) $widthProperty : 0;
-                $h              = is_numeric($heightProperty) ? (int) $heightProperty : 0;
+                $w              = 0;
+                if (is_numeric($widthProperty)) {
+                    $w = (int) $widthProperty;
+                }
+
+                $h = 0;
+                if (is_numeric($heightProperty)) {
+                    $h = (int) $heightProperty;
+                }
             }
 
             // Scale factor by target box (maintain aspect ratio)

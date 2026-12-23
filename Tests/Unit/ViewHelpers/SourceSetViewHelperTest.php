@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\Tests\Unit\ViewHelpers;
 
+use ArrayObject;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use Netresearch\NrImageOptimize\ViewHelpers\SourceSetViewHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1815,11 +1816,12 @@ final class SourceSetViewHelperTest extends TestCase
     public function getResourcePathTriggersNoticeOnMissingImage(): void
     {
         // Kills FunctionCallRemoval mutant on trigger_error (line 384)
-        $noticeFired = false;
+        /** @var ArrayObject<int, string> $notices */
+        $notices = new ArrayObject();
 
-        set_error_handler(static function (int $errno, string $errstr) use (&$noticeFired): bool {
+        set_error_handler(static function (int $errno, string $errstr) use ($notices): bool {
             if ($errno === E_USER_NOTICE && str_contains($errstr, 'getimagesize() failed')) {
-                $noticeFired = true;
+                $notices[] = $errstr;
 
                 return true;
             }
@@ -1834,7 +1836,7 @@ final class SourceSetViewHelperTest extends TestCase
         try {
             $this->viewHelper->setArguments(['mode' => 'cover']);
             $this->callMethod('getResourcePath', '/nonexistent/trigger-test.jpg', 0, 0);
-            self::assertTrue($noticeFired, 'E_USER_NOTICE must be triggered for missing image.');
+            self::assertNotEmpty($notices, 'E_USER_NOTICE must be triggered for missing image.');
         } finally {
             restore_error_handler();
         }
