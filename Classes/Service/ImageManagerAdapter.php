@@ -81,7 +81,10 @@ final readonly class ImageManagerAdapter implements ImageReaderInterface
      */
     private function resolveReadMethod(object $manager): Closure
     {
-        $method = method_exists($manager, 'read') ? 'read' : 'decode';
+        $method = 'decode';
+        if (method_exists($manager, 'read')) {
+            $method = 'read';
+        }
 
         /** @var Closure(SplFileInfo): ImageInterface */
         return $manager->{$method}(...);

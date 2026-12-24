@@ -101,7 +101,11 @@ abstract class AbstractImageCommand extends Command
 
         $value = $qb->executeQuery()->fetchOne();
 
-        return is_numeric($value) ? (int) $value : 0;
+        if (is_numeric($value)) {
+            return (int) $value;
+        }
+
+        return 0;
     }
 
     /**
@@ -163,7 +167,11 @@ abstract class AbstractImageCommand extends Command
     {
         $uid = $record['uid'] ?? null;
 
-        return is_numeric($uid) ? (int) $uid : 0;
+        if (is_numeric($uid)) {
+            return (int) $uid;
+        }
+
+        return 0;
     }
 
     /**
@@ -175,16 +183,23 @@ abstract class AbstractImageCommand extends Command
             return $record['identifier'];
         }
 
-        $uid = $record['uid'] ?? '?';
+        $uid = $record['uid'] ?? null;
+        if (is_scalar($uid)) {
+            return '#' . $uid;
+        }
 
-        return '#' . (is_scalar($uid) ? (string) $uid : '?');
+        return '#?';
     }
 
     final protected function shortenLabel(string $text, int $maxLen): string
     {
         $plain = preg_replace('/\s+/', ' ', $text) ?? $text;
         if ($maxLen <= 3) {
-            return strlen($plain) > $maxLen ? substr($plain, 0, $maxLen) : $plain;
+            if (strlen($plain) > $maxLen) {
+                return substr($plain, 0, $maxLen);
+            }
+
+            return $plain;
         }
 
         if (strlen($plain) <= $maxLen) {

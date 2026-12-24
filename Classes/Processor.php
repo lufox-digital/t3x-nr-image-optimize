@@ -1287,9 +1287,10 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
 
                 $pathType = $configuration['pathType'] ?? 'relative';
 
-                $absolutePath = $pathType === 'absolute'
-                    ? $basePath
-                    : $publicPathRaw . DIRECTORY_SEPARATOR . $basePath;
+                $absolutePath = $publicPathRaw . DIRECTORY_SEPARATOR . $basePath;
+                if ($pathType === 'absolute') {
+                    $absolutePath = $basePath;
+                }
 
                 $resolvedBasePath = realpath($absolutePath);
 
@@ -1395,7 +1396,10 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
             // elsewhere in the public root (e.g. `public/etc -> /etc`)
             // still does not widen the allow-list.
             $assetsDir      = $publicPathRaw . DIRECTORY_SEPARATOR . '_assets';
-            $assetsChildren = is_dir($assetsDir) ? scandir($assetsDir) : false;
+            $assetsChildren = false;
+            if (is_dir($assetsDir)) {
+                $assetsChildren = scandir($assetsDir);
+            }
 
             if ($assetsChildren !== false) {
                 foreach ($assetsChildren as $assetsChild) {

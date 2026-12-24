@@ -21,7 +21,10 @@ use TYPO3\CMS\Core\Information\Typo3Version;
  * v13 uses the colored (blue tile) legacy variant that matches the classic
  * module menu.
  */
-$suffix = (new Typo3Version())->getMajorVersion() >= 14 ? '.svg' : '.legacy.svg';
+$suffix = '.legacy.svg';
+if ((new Typo3Version())->getMajorVersion() >= 14) {
+    $suffix = '.svg';
+}
 
 return [
     'module-image-optimize' => [

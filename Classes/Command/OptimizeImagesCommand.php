@@ -116,8 +116,12 @@ final class OptimizeImagesCommand extends AbstractImageCommand
                         continue;
                     }
 
-                    $qualityInt = is_numeric($jpegQuality) ? (int) $jpegQuality : null;
-                    $result     = $this->optimizer->optimize($file, $strip, $qualityInt, $dryRun);
+                    $qualityInt = null;
+                    if (is_numeric($jpegQuality)) {
+                        $qualityInt = (int) $jpegQuality;
+                    }
+
+                    $result = $this->optimizer->optimize($file, $strip, $qualityInt, $dryRun);
 
                     if ($result['tool'] === null) {
                         $io->writeln(sprintf('<comment>Skipping %s: could not be processed</comment>', $file->getIdentifier()));

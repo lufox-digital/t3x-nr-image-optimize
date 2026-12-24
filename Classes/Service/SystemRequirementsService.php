@@ -134,13 +134,25 @@ final class SystemRequirementsService
         $current  = PHP_VERSION;
         $ok       = version_compare($current, self::MIN_PHP_VERSION, '>=');
 
+        $status = 'error';
+        if ($ok) {
+            $status = 'success';
+        }
+
         $items   = [];
-        $items[] = $this->makeItem('sysreq.phpVersion', $current, $required, $ok ? 'success' : 'error');
+        $items[] = $this->makeItem('sysreq.phpVersion', $current, $required, $status);
 
         foreach (self::REQUIRED_PHP_EXTENSIONS as $ext) {
             $loaded     = extension_loaded($ext);
             $isOptional = in_array($ext, self::OPTIONAL_PHP_EXTENSIONS, true);
-            $status     = $loaded ? 'success' : ($isOptional ? 'warning' : 'error');
+            $status     = 'error';
+            $currentKey = 'sysreq.notLoaded';
+            if ($loaded) {
+                $status     = 'success';
+                $currentKey = 'sysreq.loaded';
+            } elseif ($isOptional) {
+                $status = 'warning';
+            }
 
             $items[] = $this->makeItem(
                 'sysreq.phpExtension',
@@ -149,7 +161,7 @@ final class SystemRequirementsService
                 $status,
                 null,
                 [$ext],
-                $loaded ? 'sysreq.loaded' : 'sysreq.notLoaded',
+                $currentKey,
             );
         }
 
@@ -181,15 +193,24 @@ final class SystemRequirementsService
         }
 
         $rawVersion     = phpversion('imagick');
-        $imagickVersion = $rawVersion !== false ? $rawVersion : null;
-        $items[]        = $this->makeItem(
+        $imagickVersion = null;
+        if ($rawVersion !== false) {
+            $imagickVersion = $rawVersion;
+        }
+
+        $currentKey = null;
+        if ($imagickVersion === null) {
+            $currentKey = 'sysreq.unknown';
+        }
+
+        $items[] = $this->makeItem(
             'sysreq.imagickVersion',
             $imagickVersion,
             null,
             'success',
             null,
             [],
-            $imagickVersion === null ? 'sysreq.unknown' : null,
+            $currentKey,
         );
 
         try {
@@ -242,15 +263,24 @@ final class SystemRequirementsService
         }
 
         $info      = gd_info();
-        $gdVersion = array_key_exists('GD Version', $info) && is_string($info['GD Version']) ? $info['GD Version'] : null;
-        $items[]   = $this->makeItem(
+        $gdVersion = null;
+        if (array_key_exists('GD Version', $info) && is_string($info['GD Version'])) {
+            $gdVersion = $info['GD Version'];
+        }
+
+        $currentKey = null;
+        if ($gdVersion === null) {
+            $currentKey = 'sysreq.unknown';
+        }
+
+        $items[] = $this->makeItem(
             'sysreq.gdVersion',
             $gdVersion,
             null,
             'success',
             null,
             [],
-            $gdVersion === null ? 'sysreq.unknown' : null,
+            $currentKey,
         );
 
         $items[] = $this->makeFormatSupportItem('sysreq.webpSupport', (bool) ($info['WebP Support'] ?? false));
@@ -269,14 +299,21 @@ final class SystemRequirementsService
      */
     private function makeFormatSupportItem(string $labelKey, bool $supported): array
     {
+        $status     = 'warning';
+        $currentKey = 'sysreq.no';
+        if ($supported) {
+            $status     = 'success';
+            $currentKey = 'sysreq.yes';
+        }
+
         return $this->makeItem(
             $labelKey,
             null,
             null,
-            $supported ? 'success' : 'warning',
+            $status,
             null,
             [],
-            $supported ? 'sysreq.yes' : 'sysreq.no',
+            $currentKey,
             'sysreq.optional',
         );
     }
@@ -292,23 +329,28 @@ final class SystemRequirementsService
 
         foreach (self::REQUIRED_COMPOSER_PACKAGES as $name) {
             $installed = class_exists(InstalledVersions::class) && InstalledVersions::isInstalled($name);
-            $version   = $installed
-                ? (InstalledVersions::getPrettyVersion($name) ?? InstalledVersions::getVersion($name))
-                : null;
-
-            if (!$installed) {
+            if ($installed) {
+                $version = InstalledVersions::getPrettyVersion($name) ?? InstalledVersions::getVersion($name);
+            } else {
                 $version   = $this->findVersionFromComposerInstalled($name);
                 $installed = $version !== null;
+            }
+
+            $status     = 'error';
+            $currentKey = 'sysreq.notInstalled';
+            if ($installed) {
+                $status     = 'success';
+                $currentKey = null;
             }
 
             $items[] = $this->makeItem(
                 null,
                 $version,
                 null,
-                $installed ? 'success' : 'error',
+                $status,
                 null,
                 [],
-                $installed ? null : 'sysreq.notInstalled',
+                $currentKey,
                 null,
                 $name,
             );
@@ -327,8 +369,13 @@ final class SystemRequirementsService
         $typo3 = (new Typo3Version())->getVersion();
         $ok    = version_compare($typo3, self::MIN_TYPO3_VERSION, '>=');
 
+        $status = 'error';
+        if ($ok) {
+            $status = 'success';
+        }
+
         return $this->makeCategory('sysreq.typo3Requirements', [
-            $this->makeItem('sysreq.typo3Version', $typo3, self::TYPO3_VERSION_REQUIREMENT, $ok ? 'success' : 'error'),
+            $this->makeItem('sysreq.typo3Version', $typo3, self::TYPO3_VERSION_REQUIREMENT, $status),
         ]);
     }
 
@@ -343,20 +390,32 @@ final class SystemRequirementsService
         $disabled    = $this->parseDisabledFunctions(ini_get('disable_functions'));
         $execAllowed = function_exists('shell_exec') && !in_array('shell_exec', $disabled, true);
 
+        $status     = 'warning';
+        $currentKey = 'sysreq.disabled';
+        if ($execAllowed) {
+            $status     = 'success';
+            $currentKey = 'sysreq.enabled';
+        }
+
         $items[] = $this->makeItem(
             'sysreq.execAvailability',
             null,
             null,
-            $execAllowed ? 'success' : 'warning',
+            $status,
             null,
             [],
-            $execAllowed ? 'sysreq.enabled' : 'sysreq.disabled',
+            $currentKey,
             'sysreq.optional',
         );
 
         foreach (self::CLI_TOOLS as $cmd => $labelKey) {
-            $res    = $this->checkBinaryAvailability($cmd, $execAllowed);
-            $status = $res['available'] === true ? 'success' : 'warning';
+            $res        = $this->checkBinaryAvailability($cmd, $execAllowed);
+            $status     = 'warning';
+            $currentKey = 'sysreq.notFound';
+            if ($res['available'] === true) {
+                $status     = 'success';
+                $currentKey = 'sysreq.found';
+            }
 
             $items[] = $this->makeItem(
                 $labelKey,
@@ -365,7 +424,7 @@ final class SystemRequirementsService
                 $status,
                 null,
                 [],
-                $res['available'] === true ? 'sysreq.found' : 'sysreq.notFound',
+                $currentKey,
                 'sysreq.optional',
             );
         }
@@ -418,9 +477,13 @@ final class SystemRequirementsService
             $ver = trim((string) $ver);
         }
 
+        if ($ver === '') {
+            $ver = null;
+        }
+
         return [
             'available' => true,
-            'version'   => $ver !== '' ? $ver : null,
+            'version'   => $ver,
         ];
     }
 
@@ -479,7 +542,11 @@ final class SystemRequirementsService
             if (is_array($p) && ($p['name'] ?? '') === $package) {
                 $version = $p['pretty_version'] ?? $p['version'] ?? null;
 
-                return is_string($version) ? $version : null;
+                if (is_string($version)) {
+                    return $version;
+                }
+
+                return null;
             }
         }
 
@@ -524,7 +591,11 @@ final class SystemRequirementsService
                 if (is_array($p) && ($p['name'] ?? '') === $package) {
                     $version = $p['version'] ?? null;
 
-                    return is_string($version) ? $version : null;
+                    if (is_string($version)) {
+                        return $version;
+                    }
+
+                    return null;
                 }
             }
         }

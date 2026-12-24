@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize\Tests\Unit\EventListener;
 
+use ArrayObject;
 use Netresearch\NrImageOptimize\EventListener\OptimizeOnUploadListener;
 use Netresearch\NrImageOptimize\Service\ImageOptimizer;
+use Netresearch\NrImageOptimize\Tests\Unit\CapturesPermissionChanges;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -56,6 +58,8 @@ use function unlink;
  */
 final class OptimizeOnUploadListenerTest extends TestCase
 {
+    use CapturesPermissionChanges;
+
     private OptimizeOnUploadListener $listener;
 
     private ImageOptimizer $optimizer;
@@ -142,11 +146,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: true,
         );
 
-        $captured = [];
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use (&$captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);
@@ -154,7 +154,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
         $this->listener->optimizeAfterAdd($event);
 
         // Entry path: permissions toggled off then restored via the finally block.
-        self::assertSame([false, true], $captured);
+        self::assertSame([false, true], $captured->getArrayCopy());
         self::assertSame([], $this->readGuard(), 'Guard should be cleared after processing');
     }
 
@@ -166,17 +166,13 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'jpg',
         );
 
-        $captured = [];
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use (&$captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $event = new AfterFileReplacedEvent($file, '/tmp/local.jpg');
 
         $this->listener->optimizeAfterReplace($event);
 
-        self::assertSame([false, true], $captured);
+        self::assertSame([false, true], $captured->getArrayCopy());
         self::assertSame([], $this->readGuard());
     }
 
@@ -227,11 +223,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'JPEG',
         );
 
-        $setCalls = 0;
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use (&$setCalls): void {
-                ++$setCalls;
-            });
+        $setCalls = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);
@@ -240,7 +232,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
 
         // If extension normalization failed, we would have bailed before
         // touching permissions at all.
-        self::assertSame(2, $setCalls, 'Expected permissions toggled off and restored');
+        self::assertCount(2, $setCalls, 'Expected permissions toggled off and restored');
     }
 
     #[Test]
@@ -270,12 +262,13 @@ final class OptimizeOnUploadListenerTest extends TestCase
         // getForLocalProcessing is called by optimize() once the tool resolves.
         // Use that hook to fire a nested replacement event for the same file —
         // the listener's guard must short-circuit the nested handle().
-        $nestedInvocationCount = 0;
+        /** @var ArrayObject<int, true> $nestedInvocations */
+        $nestedInvocations = new ArrayObject();
         $file->method('getForLocalProcessing')
-            ->willReturnCallback(function () use ($file, &$nestedInvocationCount): string {
+            ->willReturnCallback(function () use ($file, $nestedInvocations): string {
                 $nestedEvent = new AfterFileReplacedEvent($file, '/tmp/nested.png');
                 $this->listener->optimizeAfterReplace($nestedEvent);
-                ++$nestedInvocationCount;
+                $nestedInvocations[] = true;
 
                 return '/does/not/exist/nested-source.png';
             });
@@ -285,7 +278,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
 
         $this->listener->optimizeAfterAdd($event);
 
-        self::assertSame(1, $nestedInvocationCount, 'Outer optimize() should run once');
+        self::assertCount(1, $nestedInvocations, 'Outer optimize() should run once');
         // Guard is empty again after the outer handle() finishes; no entries
         // remain from the blocked nested call.
         self::assertSame([], $this->readGuard());
@@ -299,11 +292,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'png',
         );
 
-        $setCalls = 0;
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use (&$setCalls): void {
-                ++$setCalls;
-            });
+        $setCalls = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
 
@@ -314,7 +303,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
         self::assertSame([], $this->readGuard());
 
         // Each invocation toggles permissions twice (off + restore).
-        self::assertSame(4, $setCalls);
+        self::assertCount(4, $setCalls);
     }
 
     #[Test]
@@ -338,11 +327,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: true,
         );
 
-        $captured = [];
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use (&$captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $file->method('getForLocalProcessing')
             ->willThrowException(new RuntimeException('boom'));
@@ -358,7 +343,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
         }
 
         // finally must restore the previous "true" permission state.
-        self::assertSame([false, true], $captured);
+        self::assertSame([false, true], $captured->getArrayCopy());
         self::assertSame([], $this->readGuard(), 'Guard must be cleared even on error');
     }
 
@@ -371,18 +356,14 @@ final class OptimizeOnUploadListenerTest extends TestCase
             previousPermissions: false,
         );
 
-        $captured = [];
-        $storage->method('setEvaluatePermissions')
-            ->willReturnCallback(function (bool $value) use (&$captured): void {
-                $captured[] = $value;
-            });
+        $captured = $this->capturePermissionChanges($storage);
 
         $folder = $this->createMock(Folder::class);
         $event  = new AfterFileAddedEvent($file, $folder);
 
         $this->listener->optimizeAfterAdd($event);
 
-        self::assertSame([false, false], $captured);
+        self::assertSame([false, false], $captured->getArrayCopy());
     }
 
     #[Test]
@@ -397,14 +378,15 @@ final class OptimizeOnUploadListenerTest extends TestCase
             'png',
         );
 
-        $setCalls = 0;
+        /** @var ArrayObject<int, true> $setCalls */
+        $setCalls = new ArrayObject();
         $storageA->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use (&$setCalls): void {
-                ++$setCalls;
+            ->willReturnCallback(function () use ($setCalls): void {
+                $setCalls[] = true;
             });
         $storageB->method('setEvaluatePermissions')
-            ->willReturnCallback(function () use (&$setCalls): void {
-                ++$setCalls;
+            ->willReturnCallback(function () use ($setCalls): void {
+                $setCalls[] = true;
             });
 
         $folder = $this->createMock(Folder::class);
@@ -412,7 +394,7 @@ final class OptimizeOnUploadListenerTest extends TestCase
         $this->listener->optimizeAfterAdd(new AfterFileAddedEvent($fileB, $folder));
 
         // Both entered the handler because their identifiers differ.
-        self::assertSame(4, $setCalls);
+        self::assertCount(4, $setCalls);
         self::assertSame([], $this->readGuard());
     }
 }
