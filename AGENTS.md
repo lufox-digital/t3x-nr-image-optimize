@@ -92,7 +92,7 @@ composer.json    → Composer metadata (authoritative version + PHP/TYPO3 constr
 <!-- AGENTS-GENERATED:START repo-settings -->
 - **Default branch:** `main`
 - **Merge strategy:** merge
-- **Required checks (rulesets):** `ci / Code Style`, `ci / Functional Tests SQLite (8.2, ^13.4)`, `ci / Functional Tests SQLite (8.2, ^14.3)`, `ci / Lint (8.2)`, `ci / PHPStan (8.2, ^13.4)`, `ci / PHPStan (8.2, ^14.3)`, `ci / Rector`, `ci / Unit Tests (8.2, ^13.4)`, `ci / Unit Tests (8.2, ^14.3)`, `security / Composer Audit`
+- **Required checks (rulesets):** `All security checks`, `DCO`, `ci / All CI checks`, `ci / Code Style`, `ci / Rector`
 - **Active rulesets:** CI Required Checks, Copilot review for default branch, global, require-signed-commits, t3x-baseline, t3x-pull-request
 <!-- AGENTS-GENERATED:END repo-settings -->
 
