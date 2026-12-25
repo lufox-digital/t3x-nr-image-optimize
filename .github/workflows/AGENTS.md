@@ -14,7 +14,8 @@ GitHub Actions workflows and CI/CD automation
 | File | Purpose |
 |------|---------|
 | `ci.yml` | Matrix CI: lint / phpstan / unit / functional / acceptance (SQLite) across PHP 8.2–8.6 × TYPO3 ^13.4 / ^14.3. Thin caller of the reusable `netresearch/typo3-ci-workflows/.github/workflows/ci.yml@main`. Per-extension matrix = intentional drift. |
-| `checks.yml` | Security + quality jobs (security, betterleaks, zizmor, fuzz, license-check, CodeQL, scorecard, dependency-review, pr-quality) funnelled into one `gate` job named `All security checks`. **Byte-identical and drift-enforced across every typo3-extension** — change it via the template, not here. Any job added must also be added to `gate.needs`. |
+| `checks.yml` | Security + quality jobs (security, betterleaks, zizmor, php-checks, CodeQL, scorecard, dependency-review) funnelled into one `gate` job named `All security checks`. **Byte-identical and drift-enforced across every typo3-extension** — change it via the template, not here. Any job added must also be added to `gate.needs`. |
+| `pr-quality.yml` | PR size check and auto-approval (`lufox-digital/.github` reusable). Not part of the `All security checks` gate. |
 | `check-template-drift.yml` | Enforces `checks.yml` template parity (`lufox-digital/.github` reusable, `template: typo3-extension`). |
 | `release.yml` | Thin caller of `netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml@main`. Fires on signed `v*` tag push. Creates GH Release + TER upload + docs.typo3.org publish. |
 | `republish.yml` | Manual `workflow_dispatch` with `target: all | ter | docs | packagist`. Use to re-trigger one publishing channel without cutting a new release. |
@@ -36,6 +37,7 @@ Project workflows should be **thin callers** of reusable workflows in `netresear
   workflows/
     ci.yml                    → matrix CI (calls typo3-ci-workflows/ci.yml)
     checks.yml                → security/quality gate (drift-enforced template)
+    pr-quality.yml            → PR size check and auto-approval
     check-template-drift.yml  → template-parity enforcement for checks.yml
     release.yml               → release pipeline (calls release-typo3-extension.yml)
     republish.yml             → manual re-publish to TER/docs/packagist
