@@ -94,8 +94,7 @@ This extension follows the organisation-wide Lufox policies:
   where CI and release credentials are stored, who may use them, how
   committed secrets are detected, and when secrets are rotated.
 - [Access roster](https://github.com/lufox-digital/.github/blob/main/docs/access-roster.md):
-  the people and teams with administrative or write access to this
-  repository.
+  the accounts with administrative or write access to this repository.
 
 Checks that run on every pull request in this repository:
 
