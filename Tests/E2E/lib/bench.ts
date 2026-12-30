@@ -42,6 +42,8 @@ export interface VisitMetrics {
   wallMs: number;
   imageRequests: number;
   imageBytes: number;
+  /** Image responses with the content type image/avif. */
+  avifImages: number;
   /** Image responses with a 4xx/5xx status. */
   brokenImages: number;
   /** Responses that went through PHP-FPM (document, control calls excluded). */
@@ -107,6 +109,7 @@ export async function visit(
   });
 
   let imageRequests = 0;
+  let avifImages = 0;
   let brokenImages = 0;
   let phpRequests = 0;
 
@@ -117,6 +120,9 @@ export async function visit(
     }
     if (response.request().resourceType() === 'image' || IMAGE_URL.test(url)) {
       imageRequests += 1;
+      if (response.headers()['content-type'] === 'image/avif') {
+        avifImages += 1;
+      }
       if (response.status() >= 400) {
         brokenImages += 1;
       }
@@ -162,6 +168,7 @@ export async function visit(
     wallMs,
     imageRequests,
     imageBytes: timing.imageBytes,
+    avifImages,
     brokenImages,
     phpRequests,
     serverCpuMs:

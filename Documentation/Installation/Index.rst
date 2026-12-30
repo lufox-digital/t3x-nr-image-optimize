@@ -43,7 +43,9 @@ The extension works out of the box after installation:
     ``AfterFileAddedEvent`` and ``AfterFileReplacedEvent``
     runs on every new or replaced image.
 
-No additional configuration is required.
+To deliver the AVIF and WebP files, add the rules in
+:ref:`configuration-negotiation-rules` to your web server. Without
+them, visitors get every image in its source format.
 
 ..  tip::
 

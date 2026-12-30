@@ -78,7 +78,7 @@ final class ProcessorAvifDisabledTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function webpIsStillWrittenAndServedWhenOnlyAvifIsDisabled(): void
+    public function webpIsStillWrittenWhenOnlyAvifIsDisabled(): void
     {
         // Positive control for the WebP switch: with generateWebp left at its
         // default the sidecar is written, so ProcessorSidecarSettingsTest's
@@ -90,7 +90,6 @@ final class ProcessorAvifDisabledTest extends FunctionalTestCase
         );
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('image/webp', $response->getHeaderLine('Content-Type'));
 
         $webpPath = Environment::getPublicPath() . '/processed/fileadmin/test-image.w46h35m0q80.png.webp';
         self::assertFileExists($webpPath, 'WebP variant must be written while generateWebp is at its default');

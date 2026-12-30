@@ -265,11 +265,11 @@ final class ProcessorTest extends FunctionalTestCase
 
     /**
      * The skip flags only control generation and are not part of the variant
-     * file name: a sidecar written by an earlier request without the flag is
-     * still served to a later request that carries it.
+     * file name: a sidecar written by an earlier request without the flag stays
+     * on disk for the web server. The processor answers in the requested format.
      */
     #[Test]
-    public function skipFlagDoesNotHideASidecarWrittenEarlierWithoutIt(): void
+    public function skipFlagDoesNotRemoveASidecarWrittenEarlierWithoutIt(): void
     {
         $this->skipUnlessWebpEncoderWorks();
 
@@ -279,11 +279,13 @@ final class ProcessorTest extends FunctionalTestCase
 
         $first = $processor->generateAndSend($this->signedVariantRequest($path, 'skipAvif=1'));
         self::assertSame(200, $first->getStatusCode());
+        self::assertSame('image/png', $first->getHeaderLine('Content-Type'));
+        self::assertSame('Accept', $first->getHeaderLine('Vary'));
         self::assertFileExists($variantPath . self::WEBP_SUFFIX);
 
         $second = $processor->generateAndSend($this->signedVariantRequest($path, self::SKIP_BOTH_SIDECARS));
         self::assertSame(200, $second->getStatusCode());
-        self::assertSame('image/webp', $second->getHeaderLine('Content-Type'));
+        self::assertSame('image/png', $second->getHeaderLine('Content-Type'));
         self::assertFileExists($variantPath . self::WEBP_SUFFIX);
     }
 

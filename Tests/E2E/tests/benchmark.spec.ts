@@ -174,6 +174,27 @@ test('render-vs-process benchmark: core f:image vs nrio:sourceSet', async ({ bro
   // The first visitor after a deployment sees the HTML sooner.
   expect(byId['cold'].ext.ttfbMs, 'cold-cache TTFB must be lower with the extension').toBeLessThan(byId['cold'].core.ttfbMs);
 
+  // Format negotiation: PHP answers the first request in the requested format,
+  // from then on the web server delivers the AVIF file without PHP.
+  expect(byId['cold'].ext.avifImages, 'the first request must be answered in the requested format').toBe(0);
+  expect(byId['warm'].ext.avifImages, 'the web server must deliver AVIF for existing variants').toBe(IMAGES);
+  expect(byId['warm'].ext.phpRequests, 'existing variants must be delivered without PHP').toBe(1);
+  expect(byId['warm'].ext.imageBytes, 'AVIF must be smaller than the JPEGs of the first visit').toBeLessThan(byId['cold'].ext.imageBytes);
+
+  // A client gets only a format that it accepts. The lazy-cold scenario ran
+  // last and has loaded the first photo of the page.
+  for (const [accept, contentType] of [
+    ['image/avif,image/webp,*/*;q=0.8', 'image/avif'],
+    ['image/webp,*/*;q=0.8', 'image/webp'],
+    ['image/png,*/*;q=0.8', 'image/jpeg'],
+  ]) {
+    const response = await request.get(`${base}/processed/fileadmin/benchmark/photo-01.w800h600m0q75.jpg`, {
+      headers: { Accept: accept },
+    });
+    expect(response.headers()['content-type'], `content type for "Accept: ${accept}"`).toBe(contentType);
+    expect(response.headers()['vary'], `Vary for "Accept: ${accept}"`).toContain('Accept');
+  }
+
   // Purging variants under a warm page cache breaks core's images (the HTML
   // points at files nothing regenerates); the middleware regenerates on demand.
   expect(byId['variants-purged'].ext.brokenImages, 'extension must regenerate purged variants on demand').toBe(0);

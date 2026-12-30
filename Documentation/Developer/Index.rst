@@ -152,11 +152,12 @@ Processor
     -   Uses TYPO3's ``LockFactory`` to serialize concurrent
         requests for the same variant; a 503 is returned if
         the lock can't be acquired within ~1 second.
-    -   Serves the first non-empty file on disk: the AVIF
-        sidecar, then the WebP sidecar, then the original
-        format. The ``Accept`` header is not inspected; the
-        ``skipWebP`` and ``skipAvif`` query parameters only
-        suppress sidecar generation.
+    -   Answers in the format of the URL and sends
+        ``Vary: Accept``. The ``Accept`` header is not inspected;
+        the web server delivers the sidecars (see
+        :ref:`configuration-negotiation-rules`). The ``skipWebP``
+        and ``skipAvif`` query parameters only suppress sidecar
+        generation.
     -   Dispatches :php:class:`~Netresearch\\NrImageOptimize\\Event\\ImageProcessedEvent`
         after a new variant is written and
         :php:class:`~Netresearch\\NrImageOptimize\\Event\\VariantServedEvent`
@@ -182,9 +183,8 @@ post-processing.
         Absolute path of the source image.
 
     ``pathVariant`` (``string``)
-        Absolute path of the variant -- the actual served
-        file may be a ``.webp`` or ``.avif`` sidecar of this
-        path.
+        Absolute path of the variant in the format of the URL.
+        Sidecars have the same path plus ``.webp`` or ``.avif``.
 
     ``extension`` (``string``)
         Lowercased extension of the variant (``jpg``,

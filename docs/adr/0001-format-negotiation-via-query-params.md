@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: Netresearch DTT GmbH -->
 # ADR-0001: Browser Format Support via Explicit Query Parameters, Not Accept-Header Sniffing
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0002](0002-format-negotiation-in-the-web-server.md) (which format is delivered)
 **Date:** 2026-04-16
 
 ---

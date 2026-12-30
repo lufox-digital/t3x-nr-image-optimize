@@ -317,7 +317,7 @@ final class ProcessingMiddlewareRoutingTest extends TestCase
     }
 
     #[Test]
-    public function processorPrefersAvifVariantWhenAvailable(): void
+    public function processorServesTheRequestedFormatNextToAnAvifSidecar(): void
     {
         $variantFile  = $this->publicPath . '/processed/fileadmin/multi.w100h100m0q80.jpg';
         $originalFile = $this->publicPath . '/fileadmin/multi.jpg';
@@ -332,7 +332,8 @@ final class ProcessingMiddlewareRoutingTest extends TestCase
         $response  = $processor->generateAndSend($request);
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('image/avif', $response->getHeaderLine('Content-Type'));
+        self::assertSame('image/jpeg', $response->getHeaderLine('Content-Type'));
+        self::assertSame('Accept', $response->getHeaderLine('Vary'));
 
         unlink($variantFile . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
         unlink($variantFile); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
@@ -340,7 +341,7 @@ final class ProcessingMiddlewareRoutingTest extends TestCase
     }
 
     #[Test]
-    public function processorPrefersWebpVariantWhenNoAvifAvailable(): void
+    public function processorServesTheRequestedFormatNextToAWebpSidecar(): void
     {
         $variantFile  = $this->publicPath . '/processed/fileadmin/webptest.w100h100m0q80.jpg';
         $originalFile = $this->publicPath . '/fileadmin/webptest.jpg';
@@ -355,7 +356,8 @@ final class ProcessingMiddlewareRoutingTest extends TestCase
         $response  = $processor->generateAndSend($request);
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('image/webp', $response->getHeaderLine('Content-Type'));
+        self::assertSame('image/jpeg', $response->getHeaderLine('Content-Type'));
+        self::assertSame('Accept', $response->getHeaderLine('Vary'));
 
         unlink($variantFile . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
         unlink($variantFile); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file

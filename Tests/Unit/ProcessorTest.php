@@ -695,19 +695,6 @@ final class ProcessorTest extends TestCase
     }
 
     #[Test]
-    public function hasVariantForChecksFileExistence(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-' . uniqid('', true);
-        $webp = $base . '.webp';
-        touch($webp);
-
-        self::assertTrue($this->callMethod($this->processor, 'hasVariantFor', $base, 'webp'));
-        self::assertFalse($this->callMethod($this->processor, 'hasVariantFor', $base, 'avif'));
-
-        unlink($webp); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
     public function resolveFormatQualityFallsBackToDefaultWhenConfigurationUnavailable(): void
     {
         // extensionConfiguration is intentionally not injected in setUp(), so
@@ -921,48 +908,46 @@ final class ProcessorTest extends TestCase
         self::assertSame($locker, $this->callMethod($processor, 'getLocker', 'test-key'));
     }
 
+    /**
+     * @param list<string> $sidecars Suffixes of the sidecars on disk next to the variant
+     */
     #[Test]
-    public function buildOutputResponsePrefersAvifWhenAvailable(): void
+    #[DataProvider('requestedFormatProvider')]
+    public function buildOutputResponseServesTheRequestedFormatNextToSidecars(string $extension, string $mimeType, array $sidecars): void
     {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-response-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'fake-avif-data');
-        file_put_contents($base . '.webp', 'fake-webp-data');
+        $base  = sys_get_temp_dir() . '/nr-pio-sidecars-' . uniqid('', true);
+        $files = [$base];
 
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
+        foreach ($sidecars as $suffix) {
+            $files[] = $base . $suffix;
+        }
 
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
+        foreach ($files as $file) {
+            file_put_contents($file, 'image-data');
+        }
 
-        $result = $this->callMethod($this->processor, 'buildOutputResponse', 'jpg', $base);
+        $this->streamFactory->expects(self::once())->method('createStreamFromFile')->with($base);
+        $capturedHeaders = $this->captureServedHeaders();
 
-        self::assertSame($response, $result);
+        $this->callMethod($this->processor, 'buildOutputResponse', $extension, $base);
 
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+        self::assertSame($mimeType, $capturedHeaders['Content-Type']);
+
+        foreach ($files as $file) {
+            unlink($file); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+        }
     }
 
-    #[Test]
-    public function buildOutputResponseFallsToWebpWhenNoAvif(): void
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2: list<string>}>
+     */
+    public static function requestedFormatProvider(): iterable
     {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-response-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'fake-webp-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        $result = $this->callMethod($this->processor, 'buildOutputResponse', 'jpg', $base);
-
-        self::assertSame($response, $result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+        yield 'JPEG with both sidecars' => ['jpg', 'image/jpeg', ['.avif', '.webp']];
+        yield 'JPEG with a WebP sidecar' => ['jpg', 'image/jpeg', ['.webp']];
+        yield 'PNG with an AVIF sidecar' => ['png', 'image/png', ['.avif']];
+        yield 'AVIF with a WebP sidecar' => ['avif', 'image/avif', ['.webp']];
+        yield 'WebP with an AVIF sidecar' => ['webp', 'image/webp', ['.avif']];
     }
 
     #[Test]
@@ -1031,31 +1016,6 @@ final class ProcessorTest extends TestCase
         );
 
         self::assertNull($result);
-    }
-
-    #[Test]
-    public function serveCachedVariantPrefersAvif(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-cache-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'avif-data');
-        file_put_contents($base . '.webp', 'webp-data');
-        file_put_contents($base, 'jpg-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'jpg');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     #[Test]
@@ -1264,76 +1224,6 @@ final class ProcessorTest extends TestCase
         $result = $this->callMethod($processor, 'buildOutputResponse', 'jpg', $base);
 
         self::assertSame($response500, $result);
-    }
-
-    #[Test]
-    public function serveCachedVariantSkipsAvifCheckWhenExtensionIsAvif(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-avif-skip-' . uniqid('', true);
-        // Create webp and primary files but no .avif — extension is avif so avif check should be skipped
-        file_put_contents($base . '.webp', 'webp-data');
-        file_put_contents($base, 'primary-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        // When extension is 'avif', the avif check is skipped, webp check is skipped (not webp ext), falls to primary
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'avif');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantSkipsWebpCheckWhenExtensionIsWebp(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-webp-skip-' . uniqid('', true);
-        file_put_contents($base, 'primary-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        // When extension is 'webp', both avif and webp upgrade checks are skipped, falls to primary
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'webp');
-
-        self::assertNotNull($result);
-
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantPrefersWebpOverPrimaryWhenNoAvif(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-image-optimize-webp-pref-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'webp-data');
-        file_put_contents($base, 'jpg-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'jpg');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     // -------------------------------------------------------------------------
@@ -2787,15 +2677,13 @@ final class ProcessorTest extends TestCase
     // -------------------------------------------------------------------------
 
     #[Test]
-    public function generateAndSendServesCachedWebpVariant(): void
+    public function generateAndSendServesTheCachedPrimaryFileNextToAWebpSidecar(): void
     {
         ['tempDir' => $tempDir, 'prop' => $prop] = $this->setUpRealEnvironment();
 
-        // Create only a WebP cached variant (no avif)
         $variantPath = $tempDir . '/public/processed/images/photo.w100h50m0q80.jpg';
         file_put_contents($variantPath . '.webp', 'cached-webp-data');
-        // Need the variant path to exist for isPathWithinAllowedRoots
-        file_put_contents($variantPath, 'placeholder');
+        file_put_contents($variantPath, 'cached-primary-data');
         file_put_contents($tempDir . '/public/images/photo.jpg', 'original');
 
         $response = $this->createMock(ResponseInterface::class);
@@ -2805,7 +2693,7 @@ final class ProcessorTest extends TestCase
         $responseFactory->method('createResponse')->willReturn($response);
 
         $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStreamFromFile')->willReturn($stream);
+        $streamFactory->expects(self::once())->method('createStreamFromFile')->with($variantPath)->willReturn($stream);
 
         $response->method('withHeader')->willReturn($response);
         $response->method('withBody')->willReturn($response);
@@ -2880,31 +2768,6 @@ final class ProcessorTest extends TestCase
     // -------------------------------------------------------------------------
     // buildOutputResponse: fallback paths
     // -------------------------------------------------------------------------
-
-    #[Test]
-    public function buildOutputResponseFallsToWebpVariantWhenAvifFileResponseReturnsNull(): void
-    {
-        // Create avif variant file that exists (hasVariantFor returns true)
-        // but buildFileResponse returns null (simulated by removing the file between checks)
-        // In practice this is hard to test without filesystem manipulation.
-        // Instead test the webp-only path explicitly.
-        $base = sys_get_temp_dir() . '/nr-pio-webp-fallback-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'webp-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $stream   = $this->createMock(StreamInterface::class);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $response->method('withHeader')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($stream);
-        $response->method('withBody')->willReturn($response);
-
-        $result = $this->callMethod($this->processor, 'buildOutputResponse', 'png', $base);
-
-        self::assertSame($response, $result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
 
     #[Test]
     public function buildOutputResponseUsesApplicationOctetStreamForUnknownExtension(): void
@@ -3521,6 +3384,49 @@ final class ProcessorTest extends TestCase
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+
+        $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    /**
+     * Some encoders write an empty file instead of failing. A web server that
+     * picks the sidecar by its existence would deliver that empty file.
+     */
+    #[Test]
+    public function processAndRespondRemovesEmptySidecars(): void
+    {
+        /** @var ArrayObject<int, object> $events */
+        $events          = new ArrayObject();
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->method('dispatch')->willReturnCallback(static function (object $event) use ($events): object {
+            $events[] = $event;
+
+            return $event;
+        });
+
+        $scenario    = $this->setUpProcessAndRespondScenario('nr-pio-empty-', 'jpg', 400, 200, 200, '', ['eventDispatcher' => $eventDispatcher]);
+        $variantPath = $scenario['variantPath'];
+        $image       = $scenario['image'];
+        $image->expects(self::exactly(3))->method('save')->willReturnCallback(
+            static function (?string $path = null, mixed ...$options) use ($variantPath, $image): ImageInterface {
+                $contents = '';
+                if ($path === $variantPath) {
+                    $contents = 'processed';
+                }
+
+                file_put_contents((string) $path, $contents);
+
+                return $image;
+            },
+        );
+
+        self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+        self::assertFileExists($variantPath);
+        self::assertFileDoesNotExist($variantPath . '.webp');
+        self::assertFileDoesNotExist($variantPath . '.avif');
+        self::assertInstanceOf(ImageProcessedEvent::class, $events[0]);
+        self::assertFalse($events[0]->webpGenerated);
+        self::assertFalse($events[0]->avifGenerated);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -4570,66 +4476,6 @@ final class ProcessorTest extends TestCase
     // =========================================================================
 
     #[Test]
-    public function buildOutputResponseReturnsAvifResponseWhenAvifVariantExists(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-pio-avif-instanceof-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'fake-avif-data');
-
-        $avifResponse = $this->createMock(ResponseInterface::class);
-        $stream       = $this->createMock(StreamInterface::class);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $avifResponse]]);
-        $avifResponse->method('withHeader')->willReturn($avifResponse);
-        $avifResponse->method('withBody')->willReturn($avifResponse);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStreamFromFile')->willReturn($stream);
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'buildOutputResponse', 'jpg', $base);
-
-        self::assertInstanceOf(ResponseInterface::class, $result);
-        self::assertSame($avifResponse, $result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function buildOutputResponseReturnsWebpResponseWhenOnlyWebpExists(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-pio-webp-instanceof-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'fake-webp-data');
-
-        $webpResponse = $this->createMock(ResponseInterface::class);
-        $stream       = $this->createMock(StreamInterface::class);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $webpResponse]]);
-        $webpResponse->method('withHeader')->willReturn($webpResponse);
-        $webpResponse->method('withBody')->willReturn($webpResponse);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStreamFromFile')->willReturn($stream);
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'buildOutputResponse', 'jpg', $base);
-
-        self::assertInstanceOf(ResponseInterface::class, $result);
-        self::assertSame($webpResponse, $result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
     public function buildOutputResponseReturnsPrimaryResponseWhenOnlyPrimaryExists(): void
     {
         $base = sys_get_temp_dir() . '/nr-pio-primary-instanceof-' . uniqid('', true);
@@ -4774,181 +4620,6 @@ final class ProcessorTest extends TestCase
     // =========================================================================
 
     #[Test]
-    public function serveCachedVariantPassesExactAvifPathToStreamFactory(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-pio-avif-path-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'avif-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base . '.avif')
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'serveCachedVariant', $base, 'jpg');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantPassesExactWebpPathToStreamFactory(): void
-    {
-        $base = sys_get_temp_dir() . '/nr-pio-webp-path-' . uniqid('', true);
-        // No avif file, only webp
-        file_put_contents($base . '.webp', 'webp-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base . '.webp')
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'serveCachedVariant', $base, 'jpg');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantReturnsResponseForAvifVariant(): void
-    {
-        // When extension is NOT avif and avif file exists, must return a response (not null/void)
-        $base = sys_get_temp_dir() . '/nr-pio-avif-return-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'avif-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
-
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'png');
-
-        self::assertInstanceOf(ResponseInterface::class, $result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantReturnsResponseForWebpVariant(): void
-    {
-        // When extension is NOT webp and webp file exists (no avif), must return a response
-        $base = sys_get_temp_dir() . '/nr-pio-webp-return-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'webp-data');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $this->responseFactory->method('createResponse')->willReturn($response);
-        $this->streamFactory->method('createStreamFromFile')->willReturn($this->createMock(StreamInterface::class));
-
-        $result = $this->callMethod($this->processor, 'serveCachedVariant', $base, 'png');
-
-        self::assertInstanceOf(ResponseInterface::class, $result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantDoesNotServeAvifWhenOriginalIsAvif(): void
-    {
-        // When extension IS avif, the avif variant check must be skipped even if file exists
-        $base = sys_get_temp_dir() . '/nr-pio-no-avif-upgrade-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'avif-variant');
-        file_put_contents($base, 'primary-avif');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        // The stream factory must receive the primary path (not the .avif path)
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base)
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'serveCachedVariant', $base, 'avif');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function serveCachedVariantDoesNotServeWebpWhenOriginalIsWebp(): void
-    {
-        // When extension IS webp, the webp variant check must be skipped
-        $base = sys_get_temp_dir() . '/nr-pio-no-webp-upgrade-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'webp-variant');
-        file_put_contents($base, 'primary-webp');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        // Must receive the primary path (not .webp)
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base)
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'serveCachedVariant', $base, 'webp');
-
-        self::assertNotNull($result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
     public function serveCachedVariantUsesCorrectMimeTypeForKnownExtension(): void
     {
         // When falling through to primary variant with a known extension, the MIME type
@@ -4994,7 +4665,22 @@ final class ProcessorTest extends TestCase
 
         $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/png');
 
-        self::assertSame('public, max-age=31536000, immutable', $capturedHeaders['Cache-Control']);
+        self::assertSame('public, max-age=31536000, s-maxage=3600, immutable', $capturedHeaders['Cache-Control']);
+
+        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+    }
+
+    #[Test]
+    public function buildFileResponseVariesByAccept(): void
+    {
+        $base = sys_get_temp_dir() . '/nr-pio-vary-' . uniqid('', true);
+        file_put_contents($base, 'vary-test');
+
+        $capturedHeaders = $this->captureServedHeaders();
+
+        $this->callMethod($this->processor, 'buildFileResponse', $base, 'image/jpeg');
+
+        self::assertSame('Accept', $capturedHeaders['Vary']);
 
         unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
@@ -5348,81 +5034,6 @@ final class ProcessorTest extends TestCase
         // 10 * (5/7) = 7.142... -> round = 7, ceil = 8
         self::assertSame(7, $result[0]);
         self::assertSame(10, $result[1]);
-    }
-
-    // =========================================================================
-    // Mutation-killing: buildOutputResponse LogicalAnd (L839, L847)
-    // =========================================================================
-
-    #[Test]
-    public function buildOutputResponseSkipsAvifBlockWhenExtensionIsAvif(): void
-    {
-        // When extension IS avif, the !isAvifImage check is false, so avif block is skipped.
-        // Mutant changes && to ||, which would enter the block when either condition is true.
-        $base = sys_get_temp_dir() . '/nr-pio-out-avif-skip-' . uniqid('', true);
-        file_put_contents($base . '.avif', 'avif-variant');
-        file_put_contents($base, 'primary-avif');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        // Must serve the primary file, not the .avif variant
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base)
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'buildOutputResponse', 'avif', $base);
-
-        self::assertSame($response, $result);
-
-        unlink($base . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-    }
-
-    #[Test]
-    public function buildOutputResponseSkipsWebpBlockWhenExtensionIsWebp(): void
-    {
-        // When extension IS webp, the !isWebpImage check is false, so webp block is skipped.
-        $base = sys_get_temp_dir() . '/nr-pio-out-webp-skip-' . uniqid('', true);
-        file_put_contents($base . '.webp', 'webp-variant');
-        file_put_contents($base, 'primary-webp');
-
-        $response = $this->createMock(ResponseInterface::class);
-        $response->method('withHeader')->willReturn($response);
-        $response->method('withBody')->willReturn($response);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[200, $response]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        // Must serve the primary file, not the .webp variant
-        $streamFactory->expects(self::once())
-            ->method('createStreamFromFile')
-            ->with($base)
-            ->willReturn($this->createMock(StreamInterface::class));
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'buildOutputResponse', 'webp', $base);
-
-        self::assertSame($response, $result);
-
-        unlink($base . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
-        unlink($base); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     // =========================================================================

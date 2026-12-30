@@ -29,7 +29,7 @@ image URLs; each variant is processed by a middleware when a browser
 first requests it -- so a cold page cache no longer waits for image
 processing (see :ref:`introduction-performance`) -- with support for
 modern formats (WebP, AVIF), responsive ``srcset`` generation, and
-automatic format negotiation.
+format negotiation by the web server.
 
 ..  card-grid::
     :columns: 1

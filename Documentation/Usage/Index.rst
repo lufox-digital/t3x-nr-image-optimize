@@ -144,7 +144,9 @@ The ``/processed/`` endpoint is designed for **public files** only.
 It resolves the given path below the public web root and writes the
 generated variants as static files into :file:`public/processed/`,
 where the web server delivers them directly — without any access
-check.
+check. It delivers the AVIF and WebP sidecars only with the rules in
+:ref:`configuration-negotiation-rules`; without them, every visitor
+gets the source format.
 
 Files in non-public FAL storages (``is_public = 0``) can therefore
 not be processed.
@@ -251,8 +253,9 @@ only.
     the same size share one set of files. Whichever request creates
     the variant first decides which sidecars exist:
 
-    -   A sidecar already written by a request without the flag is
-        still served.
+    -   A sidecar already written by a request without the flag stays
+        on disk, and the :ref:`web server rules
+        <configuration-negotiation-rules>` still use it.
     -   A variant first created with the flag gets no such sidecar
         later, not even for a template without the flag, until the
         processed images are cleared (see :ref:`maintenance-clear`).
