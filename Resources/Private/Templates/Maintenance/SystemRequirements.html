@@ -107,13 +107,7 @@
                                     </td>
                                     <td class="pe-3">
                                         <f:if condition="{item.details}">
-                                            <button type="button"
-                                                    class="btn btn-link btn-sm p-0 text-decoration-none"
-                                                    data-bs-toggle="tooltip"
-                                                    data-bs-placement="left"
-                                                    title="{item.details -> f:format.htmlspecialchars()}">
-                                                <core:icon identifier="actions-info" size="small"/>
-                                            </button>
+                                            <span class="text-muted small text-break">{item.details}</span>
                                         </f:if>
                                     </td>
                                 </tr>
@@ -139,7 +133,7 @@
         </div>
     </div>
 
-    <f:be.pageRenderer includeJsFiles="{0: 'EXT:nr_image_optimize/Resources/Public/JavaScript/SystemRequirements.js'}" includeCssFiles="{0: 'EXT:nr_image_optimize/Resources/Public/Css/SystemRequirements.css'}" />
+    <f:be.pageRenderer includeCssFiles="{0: 'EXT:nr_image_optimize/Resources/Public/Css/SystemRequirements.css'}" />
 </f:section>
 
 </html>
