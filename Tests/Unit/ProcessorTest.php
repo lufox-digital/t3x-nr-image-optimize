@@ -314,7 +314,7 @@ final class ProcessorTest extends TestCase
      * the exceptions thrown for the WebP/AVIF variant paths.
      *
      * @param MockObject&ImageInterface $image             Image mock receiving the save() expectation
-     * @param string|null               $writeContents     Payload to write to the saved path, or null to write nothing
+     * @param string                    $writeContents     Payload to write to the saved path
      * @param int|null                  $expectedCallCount Exact number of expected invocations, null for "at least once"
      * @param list<string>|null         $allowedPaths      When given, every saved path must be one of these
      * @param Throwable|null            $webpError         Thrown instead of writing when the path ends in ".webp"
@@ -324,7 +324,7 @@ final class ProcessorTest extends TestCase
      */
     private function captureSaveCall(
         MockObject $image,
-        ?string $writeContents = null,
+        string $writeContents = '',
         ?int $expectedCallCount = 1,
         ?array $allowedPaths = null,
         ?Throwable $webpError = null,
@@ -354,7 +354,7 @@ final class ProcessorTest extends TestCase
 
                 self::throwConfiguredVariantError($path, $webpError, $avifError);
 
-                if (($writeContents !== null) && ($path !== null)) {
+                if ($path !== null) {
                     file_put_contents($path, $writeContents);
                 }
 
@@ -363,6 +363,14 @@ final class ProcessorTest extends TestCase
         );
 
         return $capture;
+    }
+
+    /**
+     * The path the encoder writes to before the file is renamed to its variant path.
+     */
+    private function writtenAs(string $variantPath): string
+    {
+        return dirname($variantPath) . '/' . hash('xxh128', $variantPath) . '.part.' . pathinfo($variantPath, PATHINFO_EXTENSION);
     }
 
     /**
@@ -838,7 +846,9 @@ final class ProcessorTest extends TestCase
 
         $this->callMethod($this->processor, 'generateWebpVariant', $image, 90, $variantBase);
 
-        self::assertSame($variantBase . '.webp', $capture['path']);
+        self::assertSame($this->writtenAs($variantBase . '.webp'), $capture['path']);
+        self::assertFileExists($variantBase . '.webp');
+        unlink($variantBase . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
         self::assertSame(['quality' => 90], $capture['options']);
     }
 
@@ -853,7 +863,9 @@ final class ProcessorTest extends TestCase
 
         $this->callMethod($this->processor, 'generateAvifVariant', $image, 75, $variantBase);
 
-        self::assertSame($variantBase . '.avif', $capture['path']);
+        self::assertSame($this->writtenAs($variantBase . '.avif'), $capture['path']);
+        self::assertFileExists($variantBase . '.avif');
+        unlink($variantBase . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
         self::assertSame(['quality' => 75], $capture['options']);
     }
 
@@ -3346,7 +3358,8 @@ final class ProcessorTest extends TestCase
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
 
         // The base format is saved with the requested quality as a named option.
-        self::assertSame($scenario['variantPath'], $capture['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
+        self::assertFileExists($scenario['variantPath']);
         self::assertSame(['quality' => 80], $capture['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
@@ -3362,7 +3375,7 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$scenario['variantPath'], $scenario['variantPath'] . '.avif'],
+            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.avif')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
@@ -3380,7 +3393,7 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$scenario['variantPath'], $scenario['variantPath'] . '.webp'],
+            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.webp')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
@@ -3399,7 +3412,8 @@ final class ProcessorTest extends TestCase
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
 
-        self::assertSame($scenario['variantPath'], $capture['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
+        self::assertFileExists($scenario['variantPath']);
         self::assertSame(['quality' => 80], $capture['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
@@ -3415,7 +3429,8 @@ final class ProcessorTest extends TestCase
         $capture = $this->captureSaveCall($scenario['image'], 'processed');
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
-        self::assertSame($scenario['variantPath'], $capture['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
+        self::assertFileExists($scenario['variantPath']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3430,7 +3445,7 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$scenario['variantPath'], $scenario['variantPath'] . '.avif'],
+            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.avif')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
@@ -3450,13 +3465,14 @@ final class ProcessorTest extends TestCase
         $image->expects(self::exactly(2))->method('save')->willReturnCallback(
             static function (?string $path = null, mixed ...$options) use ($saved, $image): ImageInterface {
                 $saved[(string) $path] = $options;
+                file_put_contents((string) $path, '');
 
                 return $image;
             },
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
-        self::assertSame(['quality' => 99], $saved[$scenario['variantPath'] . '.avif']);
+        self::assertSame(['quality' => 99], $saved[$this->writtenAs($scenario['variantPath'] . '.avif')]);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3470,7 +3486,8 @@ final class ProcessorTest extends TestCase
         $capture = $this->captureSaveCall($scenario['image']);
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
-        self::assertSame($scenario['variantPath'], $capture['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
+        self::assertFileExists($scenario['variantPath']);
         self::assertSame(['quality' => 99], $capture['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
@@ -3700,7 +3717,8 @@ final class ProcessorTest extends TestCase
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
 
-        self::assertSame($scenario['variantPath'], $capture['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
+        self::assertFileExists($scenario['variantPath']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
