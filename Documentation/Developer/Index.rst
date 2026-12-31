@@ -150,9 +150,12 @@ Processor
         :ref:`configuration-url-signature`), otherwise HTTP 403.
     -   Clamps ``w`` / ``h`` to 1--8192 and ``q`` to 1--100.
     -   Uses TYPO3's ``LockFactory`` to serialize concurrent
-        requests for the same variant: the others wait until the
-        lock is free. HTTP 503 is returned only if the lock itself
-        fails with an error in 10 attempts, 100 ms apart.
+        requests for the same variant. A request that does not get
+        the lock within the configured time gets the configured
+        fallback: a placeholder image with HTTP 503, a redirect to
+        the original, or HTTP 503 without an image (see
+        :ref:`configuration-pending-variant`). No
+        ``VariantServedEvent`` is dispatched for a fallback.
     -   Writes the variant and its sidecars under a temporary
         name and renames each file when it is complete, so that
         the web server never delivers half of an image.

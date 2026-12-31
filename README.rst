@@ -243,6 +243,11 @@ this behavior:
 * ``qualityWebp`` (default ``75``) / ``qualityAvif``
   (default ``60``) -- output quality for the generated WebP/AVIF
   sidecar variants.
+* ``pendingVariantWaitTime`` (default ``1`` second),
+  ``pendingVariantFallback`` (default ``transparent``) and
+  ``pendingVariantColor`` -- how long a request waits while
+  another one creates the same variant, and which image it gets
+  after that time.
 * ``additionalTrustedStorageSymlinks`` -- comma-separated
   directory names to trust when found as a symlink inside a
   Local FAL storage's base path (for example a relocated
