@@ -21,6 +21,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [2.8.0] - 2026-12-31
+
+### Changed
+
+- **The processor answers in the format of the URL**, not with the AVIF or
+  WebP sidecar, and sends `Vary: Accept`. Shared caches keep its answers
+  for one hour (`s-maxage=3600`), browsers for a year as before.
+
+### Fixed
+
+- A variant is written completely before it is served. A request that arrived while the file was being written could get an incomplete image, and an aborted write left one that was served from then on. An incomplete file that an earlier version left stays until the processed images are cleared once: function *Clear processed images* in the maintenance module.
+- An image file without data counts as a failed generation: it is not kept,
+  and the failure is logged.
+
+- **The system requirements view shows the details of a check as text** in the
+  "Details" column. Before, they were the `title` of an icon button, which
+  keyboard, touch and screen reader users cannot read, and the script for the
+  tooltip stopped with an error because the TYPO3 backend has no global
+  `bootstrap` object.
+
+- **AVIF and WebP reach visitors after the first request.** The manual
+  contains rules for Apache and nginx that deliver the `.avif` or `.webp`
+  file next to a variant when the client accepts it, with `Vary: Accept`
+  ([web server rules](https://docs.typo3.org/p/netresearch/nr-image-optimize/main/en-us/Configuration/Index.html#configuration-negotiation-rules)).
+  Without these rules the web server delivers the original format
+  ([#176](https://github.com/lufox-digital/t3x-nr-image-optimize/issues/176)).
+- A client that does not accept AVIF or WebP no longer gets one of them on
+  the first request of a variant.
+
 ## [2.7.0] - 2026-12-09
 
 ### Added
@@ -641,7 +670,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corrected crop variant examples.
 - Improved lazy loading behavior.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.5.0...v2.6.0

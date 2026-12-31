@@ -9,6 +9,29 @@
 Changelog
 =========
 
+..  _changelog-2-8-0:
+
+2.8.0
+=====
+
+-   Fixed: AVIF and WebP reach visitors after the first request, when the
+    web server uses the rules of the manual. Without these rules it
+    delivers the original format. See :ref:`configuration-negotiation-rules`.
+-   Changed: the processor answers in the format of the URL, not with the
+    AVIF or WebP sidecar, and sends ``Vary: Accept``. Shared caches keep
+    its answers for one hour (``s-maxage=3600``), browsers for a year as
+    before.
+-   Fixed: a client that does not accept AVIF or WebP no longer gets one of
+    them on the first request of a variant.
+-   Fixed: a variant and its sidecars get their final names when they are
+    complete, so the web server never delivers half of an image. An empty
+    file counts as a failed generation and is logged. An incomplete file
+    that an earlier version left stays until the processed images are
+    cleared once: function *Clear processed images* in the maintenance
+    module.
+-   Fixed: the system requirements view shows the details of a check as
+    text in the "Details" column.
+
 ..  _changelog-2-7-0:
 
 2.7.0
