@@ -4,15 +4,15 @@
  */
 
 .sysreq-col-component {
-    width: 35%;
+    width: 25%;
 }
 
 .sysreq-col-status {
-    width: 15%;
+    width: 12%;
 }
 
 .sysreq-col-current {
-    width: 20%;
+    width: 18%;
 }
 
 .sysreq-col-required {
@@ -20,7 +20,7 @@
 }
 
 .sysreq-col-details {
-    width: 15%;
+    width: 30%;
 }
 
 .sysreq-legend-icon {
