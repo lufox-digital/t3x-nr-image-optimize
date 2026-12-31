@@ -96,7 +96,7 @@ There are no `FlexForms/`, `TCA/`, or frontend image assets here. This is a back
 <!-- AGENTS-GENERATED:START examples -->
 ## Examples (reference templates in this repo)
 - `Resources/Private/Templates/Maintenance/Index.html` — backend module landing page with `<f:be.pageRenderer>` JS includes.
-- `Resources/Private/Templates/Maintenance/SystemRequirements.html` — system requirements view with both JS and CSS includes.
+- `Resources/Private/Templates/Maintenance/SystemRequirements.html` — system requirements view with a CSS include.
 <!-- AGENTS-GENERATED:END examples -->
 
 <!-- AGENTS-GENERATED:START help -->

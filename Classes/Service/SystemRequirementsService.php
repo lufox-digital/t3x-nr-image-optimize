@@ -623,7 +623,7 @@ final class SystemRequirementsService
      * @param string|null        $current        Current value (raw string, not translated)
      * @param string|null        $required       Required value (raw string, not translated)
      * @param string             $status         Status: 'success', 'warning', or 'error'
-     * @param string|null        $details        Tooltip details
+     * @param string|null        $details        Additional technical details, shown as text
      * @param array<int, string> $labelArguments Arguments for the label translation key
      * @param string|null        $currentKey     Translation key for the current value
      * @param string|null        $requiredKey    Translation key for the required value

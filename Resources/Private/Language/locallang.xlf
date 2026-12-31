@@ -179,7 +179,7 @@
             </trans-unit>
             <trans-unit id="sysreq.details" resname="sysreq.details">
                 <source>Details</source>
-                <note from="developer">Table column header for a row-level info icon that reveals additional technical details via a tooltip. Short label.</note>
+                <note from="developer">Table column header: additional technical details as text, e.g. the error message of a failed check. Short label.</note>
             </trans-unit>
             <trans-unit id="sysreq.status.available" resname="sysreq.status.available">
                 <source>Available</source>
