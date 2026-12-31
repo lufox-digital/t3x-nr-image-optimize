@@ -1753,6 +1753,12 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     {
         $unfinished = dirname($path) . '/' . hash('xxh128', $path) . '.part.' . pathinfo($path, PATHINFO_EXTENSION);
 
+        // The variant path was checked against the allowed roots, this name was
+        // not: a link under it must not lead the write to another place.
+        if (is_link($unfinished)) {
+            unlink($unfinished); // nosemgrep: php.lang.security.unlink-use.unlink-use -- removes the link itself, the path is built from the validated variant path and a hash
+        }
+
         try {
             $write($unfinished);
 

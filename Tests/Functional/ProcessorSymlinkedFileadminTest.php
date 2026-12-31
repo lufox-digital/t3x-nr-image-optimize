@@ -215,6 +215,32 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
     }
 
     /**
+     * A link under the name of the unfinished file is replaced, and its target
+     * stays as it is.
+     */
+    #[Test]
+    public function linkUnderTheUnfinishedNameIsNotFollowed(): void
+    {
+        $directory  = Environment::getPublicPath() . '/processed/fileadmin';
+        $variant    = $directory . '/test-image.w50h38m0q80.png';
+        $unfinished = $directory . '/' . hash('xxh128', $variant) . '.part.png';
+        $target     = $this->externalMount . '/uploads/other.png';
+        mkdir($directory, 0o777, true);
+        file_put_contents($target, 'untouched');
+        self::assertTrue(symlink($target, $unfinished));
+
+        $response = $this->get(Processor::class)->generateAndSend(
+            $this->signedVariantRequest('/processed/fileadmin/test-image.w50h38m0q80.png', 'skipWebP=1&skipAvif=1'),
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringEqualsFile($target, 'untouched');
+        self::assertFalse(is_link($variant));
+        self::assertIsArray(getimagesize($variant));
+        self::assertSame([$variant], glob($directory . '/*'));
+    }
+
+    /**
      * Serving an already-cached variant under a symlinked public/processed
      * (the #70 follow-up path-variant branch of isPathWithinAllowedRoots)
      * must succeed on the second request too.
