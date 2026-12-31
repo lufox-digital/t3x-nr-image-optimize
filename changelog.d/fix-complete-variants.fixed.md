@@ -1,0 +1,1 @@
+- A variant is written completely before it is served. A request that arrived while the file was being written could get an incomplete image, and an aborted write left one that was served from then on.
