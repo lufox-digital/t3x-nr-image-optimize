@@ -9,6 +9,20 @@
 Changelog
 =========
 
+..  _changelog-2-9-0:
+
+2.9.0
+=====
+
+-   Added: a request that waits for a variant which another request creates
+    gets a transparent image of the same size after one second, with the
+    status 503. The settings ``pendingVariantWaitTime``,
+    ``pendingVariantFallback`` and ``pendingVariantColor`` change the time
+    and the image. See :ref:`configuration-pending-variant`.
+-   Fixed: the time that such a request waits has a limit, if the lock
+    strategy can be asked without blocking, as ``FileLockStrategy``, the
+    default of TYPO3, can.
+
 ..  _changelog-2-8-0:
 
 2.8.0
