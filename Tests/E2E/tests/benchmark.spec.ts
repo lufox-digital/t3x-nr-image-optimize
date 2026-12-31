@@ -50,6 +50,8 @@ const PAGES: Record<Pipeline, Record<Scenario['page'], string>> = {
 };
 
 // Order matters: each scenario leaves the state the next one starts from.
+// "cold" stands directly before the two scenarios that keep the variants,
+// because it writes the AVIF and WebP files and "cold-single-format" does not.
 const SCENARIOS: Scenario[] = [
   {
     id: 'render-only',
@@ -60,18 +62,18 @@ const SCENARIOS: Scenario[] = [
     blockImages: true,
   },
   {
-    id: 'cold',
-    label: 'Everything cold',
-    description: 'Page cache empty, no variant exists yet: the first visitor after a deployment.',
-    reset: { caches: true, variants: true },
-    page: 'eager',
-  },
-  {
     id: 'cold-single-format',
     label: 'Everything cold, JPEG only',
     description: 'As "everything cold", but the extension URLs carry skipWebP=1&skipAvif=1, so both pipelines write one JPEG per image.',
     reset: { caches: true, variants: true },
     page: 'eagerSingleFormat',
+  },
+  {
+    id: 'cold',
+    label: 'Everything cold',
+    description: 'Page cache empty, no variant exists yet: the first visitor after a deployment.',
+    reset: { caches: true, variants: true },
+    page: 'eager',
   },
   {
     id: 'page-cache-cold',
