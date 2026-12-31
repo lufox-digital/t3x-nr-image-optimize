@@ -22,6 +22,7 @@ use Netresearch\NrImageOptimize\Processor;
 use Netresearch\NrImageOptimize\Service\ImageManagerAdapter;
 use Netresearch\NrImageOptimize\Service\ImageManagerFactory;
 use Netresearch\NrImageOptimize\Service\ImageReaderInterface;
+use Netresearch\NrImageOptimize\Service\PendingVariantResponder;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,6 +58,7 @@ use function str_repeat;
 #[UsesClass(ImageManagerAdapter::class)]
 #[UsesClass(ImageManagerFactory::class)]
 #[UsesClass(ImageProcessedEvent::class)]
+#[UsesClass(PendingVariantResponder::class)]
 #[UsesClass(VariantServedEvent::class)]
 #[UsesClass(VariantUrlSigner::class)]
 final class ProcessorCompleteVariantTest extends FunctionalTestCase

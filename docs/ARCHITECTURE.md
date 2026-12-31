@@ -18,6 +18,7 @@ The extension serves processed image variants (WebP/AVIF fallbacks, responsive `
 | ImageManagerFactory | `Classes/Service/ImageManagerFactory.php` | Builds Intervention `ImageManager` (Imagick if available, else GD); wired as factory in `Services.yaml` |
 | ImageManagerAdapter | `Classes/Service/ImageManagerAdapter.php` | Wraps `ImageManager`; checks the image type from the header bytes, then `SplFileInfo`-based decode (non-ASCII-path safe); implements `ImageReaderInterface` |
 | VariantUrlSigner | `Classes/Service/VariantUrlSigner.php` | Signs and verifies variant URL paths (HMAC with the TYPO3 encryption key); used by `SourceSetViewHelper` and `Processor` |
+| PendingVariantResponder, PendingVariantFallback | `Classes/Service/PendingVariantResponder.php`, `Classes/Service/PendingVariantFallback.php` | Settings and answers for a request that does not get the lock in time: placeholder PNG, redirect to the original, or no image; created by `Processor` |
 | ImageReaderInterface | `Classes/Service/ImageReaderInterface.php` | DI contract; `Services.yaml` aliases it to `ImageManagerAdapter` |
 | ImageOptimizer | `Classes/Service/ImageOptimizer.php` | Invokes external binaries (optipng/gifsicle/jpegoptim) via `proc_open` argument arrays |
 | SystemRequirementsService | `Classes/Service/SystemRequirementsService.php` | Backend health check: binaries, PHP extensions, library versions |
@@ -40,7 +41,7 @@ Enforced by phpat (`Tests/Architecture/ArchitectureTest.php`, runs inside PHPSta
 
 ## Data flow
 
-- **Serving**: HTTP `/processed/*` request → `ProcessingMiddleware` → `ProcessorInterface` (→ `Processor`) → allowed-roots + traversal check → non-public-storage check → cached variant hit, or (signed URL only) encode via `ImageReaderInterface` (→ `ImageManagerAdapter` → Intervention `ImageManager` from `ImageManagerFactory`) under a lock and write each file under a temporary name before its final one → stream response in the format of the URL with `Cache-Control: immutable`/`Vary: Accept`/`ETag`/`Last-Modified` → dispatch `ImageProcessedEvent`/`VariantServedEvent` (guarded).
+- **Serving**: HTTP `/processed/*` request → `ProcessingMiddleware` → `ProcessorInterface` (→ `Processor`) → allowed-roots + traversal check → non-public-storage check → cached variant hit, or (signed URL only) encode via `ImageReaderInterface` (→ `ImageManagerAdapter` → Intervention `ImageManager` from `ImageManagerFactory`) under a lock (not acquired in time: `PendingVariantResponder`) and write each file under a temporary name before its final one → stream response in the format of the URL with `Cache-Control: immutable`/`Vary: Accept`/`ETag`/`Last-Modified` → dispatch `ImageProcessedEvent`/`VariantServedEvent` (guarded).
 - **Upload**: FAL `AfterFileAddedEvent`/`AfterFileReplacedEvent` → `OptimizeOnUploadListener` → `ImageOptimizer` (external binaries; missing binaries degrade gracefully).
 - **CLI**: `AnalyzeImagesCommand`/`OptimizeImagesCommand` iterate FAL storages via `AbstractImageCommand` helpers.
 - **Backend**: `MaintenanceController` renders module views from `Resources/Private/Templates/Maintenance/` and reads `SystemRequirementsService`.
@@ -49,5 +50,6 @@ Enforced by phpat (`Tests/Architecture/ArchitectureTest.php`, runs inside PHPSta
 
 - Sidecar generation is controlled by query parameters, never by `Accept` in the processor: `docs/adr/0001-format-negotiation-via-query-params.md`.
 - The web server negotiates AVIF/WebP by `Accept`; the processor answers in the format of the URL: `docs/adr/0002-format-negotiation-in-the-web-server.md`.
+- Placeholder with status 503 while a variant is created: `docs/adr/0003-placeholder-while-a-variant-is-created.md`.
 - PHPStan level 10 with an empty baseline; path-scoped ergebnis-rule suppressions are documented inline in `Build/phpstan.neon`.
 - Non-ASCII source paths are decoded via `SplFileInfo` to bypass Intervention v4's binary-content heuristic — see `CHANGELOG.md` 2.4.2.

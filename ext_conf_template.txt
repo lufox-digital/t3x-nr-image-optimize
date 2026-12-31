@@ -18,3 +18,12 @@ generateWebp = 1
 
 # cat=quality/enable/40; type=boolean; label=Generate AVIF variant: write an .avif file next to each processed variant. Disable to skip AVIF encoding. Variants already on disk are still served until the processed images are cleared.
 generateAvif = 1
+
+# cat=pending/enable/10; type=int+; label=Waiting time in seconds (0-30): how long a request waits while another request creates the same variant. After that time it gets the image selected below. 0 does not wait.
+pendingVariantWaitTime = 1
+
+# cat=pending/enable/20; type=options[Transparent image=transparent,Image in one color=color,Original image=original,No image=none]; label=Image while the variant is created: what a request gets when the waiting time is over. The transparent image and the image in one color have the size of the requested variant. The original is not reduced in size. TIFF originals are replaced by the transparent image.
+pendingVariantFallback = transparent
+
+# cat=pending/enable/30; type=color; label=Color of the image in one color: hexadecimal value, for example #cccccc.
+pendingVariantColor = #cccccc

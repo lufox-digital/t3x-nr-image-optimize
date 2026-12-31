@@ -49,6 +49,7 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\ApplicationContext;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Crypto\HashService;
+use TYPO3\CMS\Core\Locking\Exception\LockAcquireWouldBlockException;
 use TYPO3\CMS\Core\Locking\Exception\LockCreateException;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
@@ -806,6 +807,10 @@ final class ProcessorTest extends TestCase
         $extensionConfiguration->method('get')->willReturnCallback(
             static function (string ...$arguments) use ($settings): mixed {
                 $path = $arguments[1] ?? '';
+
+                if ($path === '') {
+                    return $settings;
+                }
 
                 if (!array_key_exists($path, $settings)) {
                     throw new ExtensionConfigurationPathDoesNotExistException('Path ' . $path . ' does not exist in extension configuration', 1509977699);
@@ -2405,7 +2410,7 @@ final class ProcessorTest extends TestCase
         // and will return a response before lock is attempted.
         // To test the LockCreateException, we need the variant NOT to exist.
         // But then isPathWithinAllowedRoots fails. So we test LockCreateException
-        // directly via acquireLockWithRetry test instead.
+        // in generateAndSendReturns503WhenLockCreationFails instead.
         // Here we demonstrate that the cached variant short-circuits.
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturn($response);
@@ -2437,72 +2442,97 @@ final class ProcessorTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // acquireLockWithRetry
+    // acquireLock
     // -------------------------------------------------------------------------
 
     #[Test]
-    public function acquireLockWithRetryReturnsNullOnImmediateAcquire(): void
+    public function acquireLockAsksForAnExclusiveLockWithoutBlocking(): void
     {
         $locker = $this->createMock(LockingStrategyInterface::class);
-        $locker->method('acquire')->willReturn(true);
+        $locker->expects(self::once())
+            ->method('acquire')
+            ->with(LockingStrategyInterface::LOCK_CAPABILITY_EXCLUSIVE | LockingStrategyInterface::LOCK_CAPABILITY_NOBLOCK)
+            ->willReturn(true);
 
-        $result = $this->callMethod($this->processor, 'acquireLockWithRetry', $locker);
+        self::assertTrue($this->callMethod($this->processor, 'acquireLock', $locker, 5));
+    }
 
-        self::assertNull($result);
+    /**
+     * @return array<string, array{int, int, int}>
+     */
+    public static function waitingTimeProvider(): array
+    {
+        // Pauses of 50 ms. The lower bound leaves room for a slow machine.
+        return [
+            'no waiting time' => [0, 1, 1],
+            'one second'      => [1, 5, 21],
+        ];
     }
 
     #[Test]
-    public function acquireLockWithRetryReturns503AfterAllRetriesFail(): void
+    #[DataProvider('waitingTimeProvider')]
+    public function acquireLockTriesUntilTheWaitingTimeIsOver(int $waitSeconds, int $fewestAttempts, int $mostAttempts): void
     {
-        $locker = $this->createMock(LockingStrategyInterface::class);
-        $locker->method('acquire')->willReturn(false);
+        /** @var ArrayObject<int, int> $attempts */
+        $attempts = new ArrayObject();
+        $locker   = self::createStub(LockingStrategyInterface::class);
+        $locker->method('acquire')->willReturnCallback(static function () use ($attempts): never {
+            $attempts->append(1);
 
-        $response503 = $this->createMock(ResponseInterface::class);
-        $stream      = $this->createMock(StreamInterface::class);
+            throw new LockAcquireWouldBlockException('Lock is taken');
+        });
 
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
+        $start  = hrtime(true);
+        $result = $this->callMethod($this->processor, 'acquireLock', $locker, $waitSeconds);
 
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStream')->willReturn($stream);
-
-        $response503->method('withBody')->willReturn($response503);
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'acquireLockWithRetry', $locker);
-
-        self::assertSame($response503, $result);
+        self::assertFalse($result);
+        self::assertGreaterThanOrEqual($waitSeconds * 1_000_000_000, hrtime(true) - $start);
+        self::assertGreaterThanOrEqual($fewestAttempts, $attempts->count());
+        self::assertLessThanOrEqual($mostAttempts, $attempts->count());
     }
 
     #[Test]
-    public function acquireLockWithRetryHandlesExceptionsDuringAcquire(): void
+    public function acquireLockLetsTheStrategyReadTheCurrentAgeOfALockFile(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'nr-pio-lock-');
+        /** @var ArrayObject<int, int|false> $times */
+        $times  = new ArrayObject();
+        $locker = self::createStub(LockingStrategyInterface::class);
+        $locker->method('acquire')->willReturnCallback(static function () use ($file, $times): bool {
+            $times->append(filemtime($file));
+
+            if ($times->count() === 2) {
+                return true;
+            }
+
+            // Another process replaces the lock file; PHP does not notice that.
+            $pipes   = [];
+            $process = proc_open(['touch', '-d', '@1000000000', $file], [], $pipes); // nosemgrep: netresearch.php.lang.security.exec-use.exec-use -- argument array without a shell; the file is made by this test
+            self::assertIsResource($process);
+            self::assertSame(0, proc_close($process));
+
+            throw new LockAcquireWouldBlockException('Lock is taken');
+        });
+
+        self::assertTrue($this->callMethod($this->processor, 'acquireLock', $locker, 5));
+        unlink($file); // nosemgrep: php.lang.security.unlink-use.unlink-use -- temporary file of this test
+        self::assertNotSame(1_000_000_000, $times[0]);
+        self::assertSame(1_000_000_000, $times[1]);
+    }
+
+    #[Test]
+    public function acquireLockTriesAgainAfterAnError(): void
     {
         $locker = $this->createMock(LockingStrategyInterface::class);
-        $locker->method('acquire')->willThrowException(new RuntimeException('Lock error'));
+        $locker->expects(self::exactly(3))
+            ->method('acquire')
+            ->willReturnOnConsecutiveCalls(
+                self::throwException(new RuntimeException('Lock error')),
+                self::throwException(new LockAcquireWouldBlockException('Lock is taken')),
+                true,
+            );
 
-        $response503 = $this->createMock(ResponseInterface::class);
-        $stream      = $this->createMock(StreamInterface::class);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
-
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStream')->willReturn($stream);
-
-        $response503->method('withBody')->willReturn($response503);
-
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
-
-        $result = $this->callMethod($processor, 'acquireLockWithRetry', $locker);
-
-        self::assertSame($response503, $result);
+        self::assertTrue($this->callMethod($this->processor, 'acquireLock', $locker, 10));
     }
 
     // -------------------------------------------------------------------------
@@ -2850,7 +2880,9 @@ final class ProcessorTest extends TestCase
         // Create original image so path validation succeeds
         file_put_contents($tempDir . '/public/img.jpg', 'fake-image');
 
-        $response503     = $this->createMock(ResponseInterface::class);
+        $response503 = $this->createMock(ResponseInterface::class);
+        $response503->method('withHeader')->willReturn($response503);
+        $response503->method('withBody')->willReturn($response503);
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
 
@@ -2872,6 +2904,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response503, $result);
 
@@ -2879,7 +2912,7 @@ final class ProcessorTest extends TestCase
     }
 
     // =========================================================================
-    // generateAndSend: acquireLockWithRetry returns 503 (lines 211-214)
+    // generateAndSend: no lock within the waiting time
     // =========================================================================
 
     #[Test]
@@ -2895,6 +2928,7 @@ final class ProcessorTest extends TestCase
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
         $response503->method('withBody')->willReturn($response503);
+        $response503->method('withHeader')->willReturn($response503);
 
         $streamFactory = $this->createMock(StreamFactoryInterface::class);
         $streamFactory->method('createStream')->willReturn($stream503);
@@ -2905,10 +2939,15 @@ final class ProcessorTest extends TestCase
         $lockFactory = $this->createMock(LockFactory::class);
         $lockFactory->method('createLocker')->willReturn($locker);
 
+        // No variant was served.
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(self::never())->method('dispatch');
+
         $processor = $this->createProcessor(
             lockFactory: $lockFactory,
             responseFactory: $responseFactory,
             streamFactory: $streamFactory,
+            eventDispatcher: $eventDispatcher,
         );
 
         $uri = $this->createMock(UriInterface::class);
@@ -2917,6 +2956,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response503, $result);
 
@@ -2960,6 +3000,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response500, $result);
 
@@ -3868,6 +3909,7 @@ final class ProcessorTest extends TestCase
         $request->method('getUri')->willReturn($uri);
 
         // This covers line 223: return $cachedResponse after lock re-check
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response200, $result);
 
@@ -4078,6 +4120,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($instance, ['pendingVariantWaitTime' => '0']);
         $instance->generateAndSend($request);
 
         // First event: ImageProcessedEvent from processAndRespond
@@ -4242,6 +4285,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $processor->generateAndSend($request);
 
         $this->tearDownRealEnvironment($tempDir, $prop);
@@ -4357,7 +4401,9 @@ final class ProcessorTest extends TestCase
 
         file_put_contents($tempDir . '/public/img.jpg', 'fake-image');
 
-        $response503     = $this->createMock(ResponseInterface::class);
+        $response503 = $this->createMock(ResponseInterface::class);
+        $response503->method('withHeader')->willReturn($response503);
+        $response503->method('withBody')->willReturn($response503);
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
 
@@ -4387,6 +4433,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response503, $result);
 
@@ -4432,6 +4479,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $result = $processor->generateAndSend($request);
         self::assertSame($response500, $result);
 
@@ -4462,56 +4510,44 @@ final class ProcessorTest extends TestCase
     }
 
     // =========================================================================
-    // Mutation-killing tests: acquireLockWithRetry logger calls (lines 687-696)
+    // Mutation-killing tests: acquireLock logger calls
     // =========================================================================
 
     #[Test]
-    public function acquireLockWithRetryLogsWarningOnEachFailedAttemptWithCorrectAttemptNumber(): void
+    public function acquireLockLogsOneErrorWhenTheLockFails(): void
     {
-        $locker    = $this->createMock(LockingStrategyInterface::class);
         $lockError = new RuntimeException('Lock error');
+        $locker    = self::createStub(LockingStrategyInterface::class);
         $locker->method('acquire')->willThrowException($lockError);
 
-        $response503 = $this->createMock(ResponseInterface::class);
-        $response503->method('withBody')->willReturn($response503);
-
-        $responseFactory = $this->createMock(ResponseFactoryInterface::class);
-        $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
-
-        $stream        = $this->createMock(StreamInterface::class);
-        $streamFactory = $this->createMock(StreamFactoryInterface::class);
-        $streamFactory->method('createStream')->willReturn($stream);
-
         $logger = $this->createMock(LoggerInterface::class);
-        /** @var ArrayObject<int, array<array-key, mixed>> $warningContexts */
-        $warningContexts = new ArrayObject();
-        $logger->expects(self::exactly(10))
-            ->method('warning')
-            ->with(
-                'Lock acquire attempt failed',
-                self::callback(static function (array $context) use ($warningContexts, $lockError): bool {
-                    $warningContexts[] = $context;
-
-                    return isset($context['attempt'], $context['exception'])
-                        && $context['attempt'] === $warningContexts->count()
-                        && $context['exception'] === $lockError;
-                }),
-            );
-
+        $logger->expects(self::never())->method('info');
         $logger->expects(self::once())
             ->method('error')
-            ->with(
-                'Lock acquisition exhausted after {retries} retries',
-                self::callback(static fn (array $context): bool => isset($context['retries']) && $context['retries'] === 10),
-            );
+            ->with('Image processing lock failed for {seconds} s', ['seconds' => 1, 'exception' => $lockError]);
 
-        $processor = $this->createProcessor(
-            responseFactory: $responseFactory,
-            streamFactory: $streamFactory,
-        );
+        $processor = $this->createProcessor();
         $processor->setLogger($logger);
 
-        $this->callMethod($processor, 'acquireLockWithRetry', $locker);
+        self::assertFalse($this->callMethod($processor, 'acquireLock', $locker, 1));
+    }
+
+    #[Test]
+    public function acquireLockLogsNoErrorWhenAnotherRequestHoldsTheLock(): void
+    {
+        $locker = self::createStub(LockingStrategyInterface::class);
+        $locker->method('acquire')->willThrowException(new LockAcquireWouldBlockException('Lock is taken'));
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+        $logger->expects(self::once())
+            ->method('info')
+            ->with('Variant is still being created by another request after {seconds} s', ['seconds' => 0]);
+
+        $processor = $this->createProcessor();
+        $processor->setLogger($logger);
+
+        self::assertFalse($this->callMethod($processor, 'acquireLock', $locker, 0));
     }
 
     // =========================================================================
@@ -4771,6 +4807,7 @@ final class ProcessorTest extends TestCase
 
         $response503 = $this->createMock(ResponseInterface::class);
         $response503->method('withBody')->willReturn($response503);
+        $response503->method('withHeader')->willReturn($response503);
 
         $responseFactory = $this->createMock(ResponseFactoryInterface::class);
         $responseFactory->method('createResponse')->willReturnMap([[503, $response503]]);
@@ -4797,6 +4834,7 @@ final class ProcessorTest extends TestCase
         $request = $this->createMock(ServerRequestInterface::class);
         $request->method('getUri')->willReturn($uri);
 
+        $this->injectExtensionConfiguration($processor, ['pendingVariantWaitTime' => '0']);
         $processor->generateAndSend($request);
 
         $this->tearDownRealEnvironment($tempDir, $prop);

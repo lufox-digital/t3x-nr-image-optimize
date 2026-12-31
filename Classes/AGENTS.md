@@ -23,6 +23,7 @@ PHP source of the `nr_image_optimize` extension. Namespace `Netresearch\NrImageO
 | `Classes/Service/ImageManagerFactory.php` | Auto-selects Imagick, falls back to GD. `final readonly class`. |
 | `Classes/Service/ImageManagerAdapter.php` | Thin wrapper over Intervention `ImageManager` with a dynamic `read()`/`decode()` dispatch (v3 vs v4 compat). |
 | `Classes/Service/ImageOptimizer.php` | External binary invocation (optipng/gifsicle/jpegoptim). Uses `@` on `filesize`/`unlink`/`getimagesize` by design — see `Build/phpstan.neon` path scope. |
+| `Classes/Service/PendingVariantResponder.php` | Builds the answer for a request that gets no lock (not in time, or the lock cannot be created) while the variant is not finished (settings `pendingVariant*`, enum `PendingVariantFallback`). `Processor` creates it with `new`, not through DI: pass a new constructor argument there too. |
 | `Classes/Service/SystemRequirementsService.php` | Backend-module health check: binary availability, PHP extensions, composer-lock version detection. |
 | `Classes/Event/ImageProcessedEvent.php`, `VariantServedEvent.php` | Immutable DTOs, `final readonly class`, constructor-only setters, named-argument callsites. |
 | `Classes/EventListener/OptimizeOnUploadListener.php` | Auto-optimize on FAL upload; re-entrancy-guarded by `$storage.uid + file.identifier`. |
@@ -59,7 +60,9 @@ Classes/                        → Netresearch\NrImageOptimize\ (PSR-4)
   Middleware/                   → ProcessingMiddleware (PSR-15)
   Service/                      → ImageManagerFactory, ImageManagerAdapter,
                                    ImageOptimizer, ImageReaderInterface,
-                                   SystemRequirementsService
+                                   PendingVariantFallback, PendingVariantResponder,
+                                   SystemRequirementsService,
+                                   UnsupportedImageTypeException, VariantUrlSigner
   ViewHelpers/                  → SourceSetViewHelper (Fluid)
   Processor.php                 → Main dispatcher
   ProcessorInterface.php        → DI contract

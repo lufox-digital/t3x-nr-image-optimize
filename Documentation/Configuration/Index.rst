@@ -655,13 +655,100 @@ Image types
 ``MIN_QUALITY`` / ``MAX_QUALITY``
     Quality is clamped to 1--100.
 
-``LOCK_MAX_RETRIES``
+Waiting time
     When several clients request the same uncached variant
     at the same time, one request processes it. The others
-    wait until the lock is free and then serve the finished
-    file. Only when the lock itself fails with an error, the
-    processor tries again, up to 10 times at 100 ms
-    intervals, and then returns HTTP 503.
+    wait for the finished file, but not longer than the
+    configured time (see :ref:`configuration-pending-variant`).
+
+..  _configuration-pending-variant:
+
+Image while a variant is created
+================================
+
+..  versionadded:: 2.9.0
+    The ``pendingVariantWaitTime``, ``pendingVariantFallback`` and
+    ``pendingVariantColor`` extension configuration settings.
+
+A variant is created by the first request for it. Another request
+for the same variant that arrives in the meantime waits for the
+result. Three settings say how long it waits and what it gets when
+the variant is not finished by then:
+
+..  confval:: pendingVariantWaitTime
+    :name: confval-pending-variant-wait-time
+    :type: int
+    :Default: 1
+
+    Waiting time in whole seconds, 0 to 30. ``0`` does not wait.
+
+..  confval:: pendingVariantFallback
+    :name: confval-pending-variant-fallback
+    :type: string
+    :Default: transparent
+
+    ``transparent``
+        A transparent image with the size of the requested variant.
+        The page keeps its layout.
+
+    ``color``
+        An image of the same size in one color.
+
+    ``original``
+        A redirect to the original file. It is not reduced in size,
+        and it has its own proportions when the variant is a crop.
+        TIFF files get the transparent image, because most browsers
+        do not display them.
+
+    ``none``
+        No image. The browser shows the alternative text.
+
+..  confval:: pendingVariantColor
+    :name: confval-pending-variant-color
+    :type: string
+    :Default: #cccccc
+
+    Color for ``color``: ``#`` and three or six hexadecimal digits.
+
+A value that is not valid is replaced by the default; a waiting
+time outside the range is replaced by the nearest limit.
+
+..  code-block:: php
+    :caption: config/system/additional.php
+
+    $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize']['pendingVariantWaitTime'] = '3';
+    $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize']['pendingVariantFallback'] = 'color';
+    $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize']['pendingVariantColor'] = '#e5e7eb';
+
+The settings can also be edited via the backend:
+*Admin Tools > Settings > Extension Configuration >
+nr_image_optimize*.
+
+The transparent image, the image in one color and the answer without
+an image have the status HTTP 503 with a ``Retry-After`` header;
+browsers display the image regardless of the status. The redirect has
+the status HTTP 302. All of them carry
+``Cache-Control: private, no-store``, so the finished variant is
+delivered the next time the page is loaded. Firefox keeps the image
+of a CSS background when the page is reloaded in the same tab; a new
+tab loads the finished variant.
+
+..  note::
+    A proxy or CDN in front of TYPO3 can change these answers:
+
+    -   With ``fastcgi_intercept_errors`` or
+        ``proxy_intercept_errors``, nginx replaces a 503 answer by
+        its own error page if ``error_page`` names that status.
+    -   Amazon CloudFront keeps a 503 answer for the *error caching
+        minimum TTL*, 10 seconds by default.
+
+The waiting time needs a lock strategy that can be asked without
+blocking. ``FileLockStrategy`` (the default of TYPO3) and
+``SimpleLockStrategy`` can. With a strategy that cannot, a request
+waits until the lock is free. The extension uses the strategy with
+the highest priority in the installation in both cases.
+If no lock can be created, the fallback is served and the error is
+logged.
 
 ..  _configuration-trusted-storage-symlinks:
 

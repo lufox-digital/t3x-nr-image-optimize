@@ -19,6 +19,7 @@ use Intervention\Image\Interfaces\ImageInterface;
 use Netresearch\NrImageOptimize\Event\ImageProcessedEvent;
 use Netresearch\NrImageOptimize\Event\VariantServedEvent;
 use Netresearch\NrImageOptimize\Service\ImageReaderInterface;
+use Netresearch\NrImageOptimize\Service\PendingVariantResponder;
 use Netresearch\NrImageOptimize\Service\UnsupportedImageTypeException;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -34,6 +35,7 @@ use RuntimeException;
 use Throwable;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Locking\Exception\LockAcquireWouldBlockException;
 use TYPO3\CMS\Core\Locking\Exception\LockCreateException;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
@@ -41,9 +43,11 @@ use TYPO3\CMS\Core\Resource\StorageRepository;
 
 use function array_key_exists;
 use function array_keys;
+use function clearstatcache;
 use function copy;
 use function count;
 use function dirname;
+use function exif_read_data;
 use function fclose;
 use function feof;
 use function file_exists;
@@ -52,8 +56,13 @@ use function filesize;
 use function filter_var;
 use function fopen;
 use function fread;
+use function function_exists;
+use function getimagesize;
 use function gmdate;
 use function hash;
+use function hrtime;
+use function in_array;
+use function intdiv;
 use function is_dir;
 use function is_file;
 use function is_link;
@@ -73,6 +82,7 @@ use function round;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function substr;
 use function unlink;
@@ -98,14 +108,14 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     use LoggerAwareTrait;
 
     /**
-     * Maximum number of attempts to acquire a lock before returning a 503 response.
+     * Microseconds between two attempts to acquire the lock (50 ms).
      */
-    private const LOCK_MAX_RETRIES = 10;
+    private const LOCK_RETRY_INTERVAL_USEC = 50_000;
 
     /**
-     * Microseconds to wait between lock acquisition attempts (100 ms).
+     * An exclusive lock, and an attempt that returns at once if it is taken.
      */
-    private const LOCK_RETRY_INTERVAL_USEC = 100_000;
+    private const LOCK_MODE = LockingStrategyInterface::LOCK_CAPABILITY_EXCLUSIVE | LockingStrategyInterface::LOCK_CAPABILITY_NOBLOCK;
 
     /**
      * Directory permissions used when creating variant output directories.
@@ -354,9 +364,10 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * the source file is not an image of a supported type; 403 if a variant
      * that does not exist yet is requested without a valid signature (see
      * VariantUrlSigner); 404 if the original image is missing or belongs to a
-     * non-public FAL storage; 500 on processing errors; and 503 if the
-     * lock fails with an error or the FAL storages cannot be read. While
-     * another request creates the same variant, this one waits for it.
+     * non-public FAL storage; 500 on processing errors; and 503 if the FAL
+     * storages cannot be read. While another request creates the same variant,
+     * this one waits for the configured time and then gets the configured
+     * fallback (see PendingVariantResponder).
      *
      * @param ServerRequestInterface $request Incoming request containing the processed URL and query params
      *
@@ -447,20 +458,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
 
         // Short-circuit: serve the already-processed file directly from disk,
         // bypassing lock acquisition, image loading, and all processing.
-        $cachedResponse = $this->serveCachedVariant($urlInfo['pathVariant'], $urlInfo['extension']);
+        $cachedResponse = $this->serveFinishedVariant($urlInfo['pathVariant'], $urlInfo['extension']);
 
         if ($cachedResponse instanceof ResponseInterface) {
-            try {
-                $this->eventDispatcher->dispatch(new VariantServedEvent(
-                    pathVariant: $urlInfo['pathVariant'],
-                    extension: $urlInfo['extension'],
-                    responseStatusCode: $cachedResponse->getStatusCode(),
-                    fromCache: true,
-                ));
-            } catch (Throwable $e) {
-                $this->getLogger()->warning('VariantServedEvent listener failed', ['exception' => $e]);
-            }
-
             return $cachedResponse;
         }
 
@@ -479,6 +479,12 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
             return $this->responseFactory->createResponse(403);
         }
 
+        $pendingVariantResponder = new PendingVariantResponder(
+            $this->responseFactory,
+            $this->streamFactory,
+            $this->extensionConfiguration,
+        );
+
         try {
             $locker = $this->getLocker($variantUrl . '-process');
         } catch (LockCreateException $exception) {
@@ -487,32 +493,19 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
                 'exception' => $exception,
             ]);
 
-            return $this->responseFactory->createResponse(503);
+            return $this->respondWhilePending($urlInfo, $pendingVariantResponder);
         }
 
-        $lockResponse = $this->acquireLockWithRetry($locker);
-
-        if ($lockResponse instanceof ResponseInterface) {
-            return $lockResponse;
+        if (!$this->acquireLock($locker, $pendingVariantResponder->getWaitSeconds())) {
+            return $this->respondWhilePending($urlInfo, $pendingVariantResponder);
         }
 
         try {
             // Re-check after acquiring lock: another process may have completed
             // processing while we waited for the lock.
-            $cachedResponse = $this->serveCachedVariant($urlInfo['pathVariant'], $urlInfo['extension']);
+            $cachedResponse = $this->serveFinishedVariant($urlInfo['pathVariant'], $urlInfo['extension']);
 
             if ($cachedResponse instanceof ResponseInterface) {
-                try {
-                    $this->eventDispatcher->dispatch(new VariantServedEvent(
-                        pathVariant: $urlInfo['pathVariant'],
-                        extension: $urlInfo['extension'],
-                        responseStatusCode: $cachedResponse->getStatusCode(),
-                        fromCache: true,
-                    ));
-                } catch (Throwable $e) {
-                    $this->getLogger()->warning('VariantServedEvent listener failed', ['exception' => $e]);
-                }
-
                 return $cachedResponse;
             }
 
@@ -540,6 +533,36 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         } finally {
             $locker->release();
         }
+    }
+
+    /**
+     * Serve a finished variant from disk and dispatch the VariantServedEvent.
+     *
+     * @param string $pathVariant Absolute path to the primary variant file
+     * @param string $extension   Lowercased extension of the original request
+     *
+     * @return ResponseInterface|null The response, or null if the variant does not exist
+     */
+    private function serveFinishedVariant(string $pathVariant, string $extension): ?ResponseInterface
+    {
+        $response = $this->serveCachedVariant($pathVariant, $extension);
+
+        if (!$response instanceof ResponseInterface) {
+            return null;
+        }
+
+        try {
+            $this->eventDispatcher->dispatch(new VariantServedEvent(
+                pathVariant: $pathVariant,
+                extension: $extension,
+                responseStatusCode: $response->getStatusCode(),
+                fromCache: true,
+            ));
+        } catch (Throwable $e) {
+            $this->getLogger()->warning('VariantServedEvent listener failed', ['exception' => $e]);
+        }
+
+        return $response;
     }
 
     /**
@@ -1592,41 +1615,199 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     }
 
     /**
-     * Attempt to acquire a lock with retries, returning a 503 response on failure.
+     * Try to acquire the lock until the waiting time is over.
      *
-     * @param LockingStrategyInterface $locker The lock to acquire
+     * @param LockingStrategyInterface $locker      The lock to acquire
+     * @param int                      $waitSeconds Upper limit of the waiting time, 0 for a single attempt
      *
-     * @return ResponseInterface|null Null on success, 503 response if lock could not be acquired
+     * @return bool True if this request holds the lock
      */
-    private function acquireLockWithRetry(LockingStrategyInterface $locker): ?ResponseInterface
+    private function acquireLock(LockingStrategyInterface $locker, int $waitSeconds): bool
     {
-        for ($attempt = 0; $attempt < self::LOCK_MAX_RETRIES; ++$attempt) {
+        $deadline  = hrtime(true) + $waitSeconds * 1_000_000_000;
+        $exception = null;
+
+        while (true) {
+            $isHeldByOther = false;
+
+            // SimpleLockStrategy removes a lock file by its age. PHP would give
+            // it the age of the file that an earlier attempt found.
+            clearstatcache();
+
             try {
-                if ($locker->acquire() !== false) {
-                    return null;
+                // Without NOBLOCK, FileLockStrategy waits until the lock is
+                // free, however long that takes.
+                if ($locker->acquire(self::LOCK_MODE)) {
+                    return true;
                 }
+            } catch (LockAcquireWouldBlockException) {
+                $isHeldByOther = true;
             } catch (Throwable $lockException) {
-                $this->getLogger()->warning('Lock acquire attempt failed', [
-                    'attempt'   => $attempt + 1,
-                    'exception' => $lockException,
-                ]);
+                $exception = $lockException;
             }
 
-            usleep(self::LOCK_RETRY_INTERVAL_USEC);
+            $remainingUsec = intdiv($deadline - hrtime(true), 1000);
+
+            if ($remainingUsec <= 0) {
+                break;
+            }
+
+            usleep(min(self::LOCK_RETRY_INTERVAL_USEC, $remainingUsec));
         }
 
-        $this->getLogger()->error('Lock acquisition exhausted after {retries} retries', [
-            'retries' => self::LOCK_MAX_RETRIES,
-        ]);
+        if ($isHeldByOther) {
+            $this->getLogger()->info('Variant is still being created by another request after {seconds} s', [
+                'seconds' => $waitSeconds,
+            ]);
+        } else {
+            $this->getLogger()->error('Image processing lock failed for {seconds} s', [
+                'seconds'   => $waitSeconds,
+                'exception' => $exception,
+            ]);
+        }
 
-        // Hardcoded English string is intentional: this is an HTTP API response in a
-        // middleware context where LocalizationUtility is not available. The translation
-        // key 'processor.error.imageBeingProcessed' exists in the XLF files but cannot
-        // be used here.
-        return $this->responseFactory->createResponse(503)
-            ->withBody($this->streamFactory->createStream(
-                'Image is currently being processed',
-            ));
+        return false;
+    }
+
+    /**
+     * Answer a request that does not get the lock.
+     *
+     * The variant may be finished although the lock is still held, because its
+     * sidecars are written after it.
+     *
+     * @param array{
+     *     pathVariant: string,
+     *     pathOriginal: string,
+     *     extension: string,
+     *     targetWidth: int|null,
+     *     targetHeight: int|null,
+     *     targetQuality: int,
+     *     processingMode: int,
+     * } $urlInfo Parsed URL information
+     * @param PendingVariantResponder $pendingVariantResponder Builds the configured fallback
+     *
+     * @return ResponseInterface The finished variant, 404 if the original is missing, or the fallback
+     */
+    private function respondWhilePending(array $urlInfo, PendingVariantResponder $pendingVariantResponder): ResponseInterface
+    {
+        $response = $this->serveFinishedVariant($urlInfo['pathVariant'], $urlInfo['extension']);
+
+        if ($response instanceof ResponseInterface) {
+            return $response;
+        }
+
+        if (!is_file($urlInfo['pathOriginal'])) {
+            return $this->responseFactory->createResponse(404);
+        }
+
+        return $pendingVariantResponder->respond(
+            substr($urlInfo['pathOriginal'], strlen(Environment::getPublicPath())),
+            $urlInfo['extension'],
+            fn (): ?array => $this->predictVariantSize($urlInfo),
+        );
+    }
+
+    /**
+     * Size that the finished variant will have, without decoding the original.
+     *
+     * Follows processAndRespond() and processImage().
+     *
+     * @param array{
+     *     pathVariant: string,
+     *     pathOriginal: string,
+     *     extension: string,
+     *     targetWidth: int|null,
+     *     targetHeight: int|null,
+     *     targetQuality: int,
+     *     processingMode: int,
+     * } $urlInfo Parsed URL information
+     *
+     * @return array{int, int}|null Width and height, null if the size of the original cannot be read
+     */
+    private function predictVariantSize(array $urlInfo): ?array
+    {
+        $originalSize = $this->readImageSize($urlInfo['pathOriginal']);
+
+        if ($originalSize === null) {
+            return null;
+        }
+
+        if ($urlInfo['extension'] === 'gif' && $this->isAnimatedGif($urlInfo['pathOriginal'])) {
+            return $originalSize;
+        }
+
+        [$imageWidth, $imageHeight] = $originalSize;
+
+        [$width, $height] = $this->deriveMissingDimension(
+            $imageWidth,
+            $imageHeight,
+            $urlInfo['targetWidth'],
+            $urlInfo['targetHeight'],
+        );
+
+        $width  = $this->clampDimension($width);
+        $height = $this->clampDimension($height);
+
+        if ($width === null || $height === null) {
+            return $originalSize;
+        }
+
+        if ($urlInfo['processingMode'] !== 1) {
+            return [$width, $height];
+        }
+
+        $aspectRatio = $imageWidth / $imageHeight;
+
+        return [
+            min($width, max(1, (int) round($height * $aspectRatio))),
+            min($height, max(1, (int) round($width / $aspectRatio))),
+        ];
+    }
+
+    /**
+     * Read the displayed size of an image from its header.
+     *
+     * @param string $path Absolute path to an existing file
+     *
+     * @return array{int, int}|null Width and height, null if they cannot be read
+     */
+    private function readImageSize(string $path): ?array
+    {
+        $size = @getimagesize($path);
+
+        if ($size === false || $size[0] < 1 || $size[1] < 1) {
+            return null;
+        }
+
+        if ($this->isStoredOnItsSide($path, $size[2])) {
+            return [$size[1], $size[0]];
+        }
+
+        return [$size[0], $size[1]];
+    }
+
+    /**
+     * Whether the EXIF orientation swaps width and height (values 5 to 8).
+     *
+     * The image library turns such an image upright when it reads it. It does
+     * so for an orientation in XMP or in other formats too, but PHP reads the
+     * EXIF data of JPEG and TIFF only. There the placeholder can have swapped
+     * sides.
+     *
+     * @param string $path Absolute path to an existing image
+     * @param int    $type One of the IMAGETYPE_* constants
+     */
+    private function isStoredOnItsSide(string $path, int $type): bool
+    {
+        if (!in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_TIFF_II, IMAGETYPE_TIFF_MM], true)
+            || !function_exists('exif_read_data')
+        ) {
+            return false;
+        }
+
+        $exif = @exif_read_data($path);
+
+        return $exif !== false && in_array($exif['Orientation'] ?? null, [5, 6, 7, 8], true);
     }
 
     /**
@@ -1669,9 +1850,23 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         ?int $targetWidth,
         ?int $targetHeight,
     ): array {
-        $imageHeight = $image->height();
-        $imageWidth  = $image->width();
+        return $this->deriveMissingDimension($image->width(), $image->height(), $targetWidth, $targetHeight);
+    }
 
+    /**
+     * @param int      $imageWidth   Width of the original
+     * @param int      $imageHeight  Height of the original
+     * @param int|null $targetWidth  Target width (may be null)
+     * @param int|null $targetHeight Target height (may be null)
+     *
+     * @return array{0: int|null, 1: int|null} The resolved [width, height] pair
+     */
+    private function deriveMissingDimension(
+        int $imageWidth,
+        int $imageHeight,
+        ?int $targetWidth,
+        ?int $targetHeight,
+    ): array {
         // Guard against division by zero for degenerate images
         if ($imageHeight === 0 || $imageWidth === 0) {
             return [$targetWidth, $targetHeight];
@@ -1978,6 +2173,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      */
     private function getLocker(string $key): LockingStrategyInterface
     {
+        // The strategy that the installation prefers, also when it does not
+        // support NOBLOCK and so waits without a limit: another one might not
+        // be shared by all servers of the installation.
         return $this->lockFactory
             ->createLocker('nr_image_optimize-' . md5($key));
     }
