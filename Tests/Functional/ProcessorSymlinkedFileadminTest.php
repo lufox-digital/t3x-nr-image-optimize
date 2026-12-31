@@ -19,15 +19,19 @@ use Netresearch\NrImageOptimize\Event\VariantServedEvent;
 use Netresearch\NrImageOptimize\Processor;
 use Netresearch\NrImageOptimize\Service\ImageManagerAdapter;
 use Netresearch\NrImageOptimize\Service\ImageManagerFactory;
+use Netresearch\NrImageOptimize\Service\PendingVariantResponder;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use ReflectionClass;
+use ReflectionMethod;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 /**
@@ -50,6 +54,7 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 #[UsesClass(ImageManagerAdapter::class)]
 #[UsesClass(ImageManagerFactory::class)]
 #[UsesClass(ImageProcessedEvent::class)]
+#[UsesClass(PendingVariantResponder::class)]
 #[UsesClass(VariantServedEvent::class)]
 #[UsesClass(VariantUrlSigner::class)]
 final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
@@ -182,6 +187,36 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
             $this->externalMount . '/processed/fileadmin/test-image.w50h38m0q80.png',
             'Variant should be stored through the public/processed symlink on the external mount',
         );
+    }
+
+    /**
+     * While another request creates the variant, the redirect leads to the
+     * address of the original below fileadmin, not to the external mount.
+     */
+    #[Test]
+    public function redirectToTheOriginalUnderSymlinkedFileadminNamesThePublicAddress(): void
+    {
+        $path     = '/processed/fileadmin/test-image.w50h38m0q80.png';
+        $settings = $this->get(ExtensionConfiguration::class)->get('nr_image_optimize');
+        self::assertIsArray($settings);
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize'] = [
+            ...$settings,
+            'pendingVariantWaitTime' => '0',
+            'pendingVariantFallback' => 'original',
+        ];
+
+        // A second lock object of this process holds the lock like another request.
+        $processor = $this->get(Processor::class);
+        $locker    = (new ReflectionMethod($processor, 'getLocker'))->invoke($processor, $path . '-process');
+        self::assertInstanceOf(LockingStrategyInterface::class, $locker);
+        self::assertTrue($locker->acquire());
+
+        $response = $processor->generateAndSend($this->signedVariantRequest($path));
+        $locker->release();
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/fileadmin/test-image.png', $response->getHeaderLine('Location'));
+        self::assertFileDoesNotExist($this->externalMount . $path);
     }
 
     /**

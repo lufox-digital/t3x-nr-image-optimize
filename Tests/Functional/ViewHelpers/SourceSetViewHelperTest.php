@@ -19,6 +19,7 @@ use Netresearch\NrImageOptimize\Event\VariantServedEvent;
 use Netresearch\NrImageOptimize\Processor;
 use Netresearch\NrImageOptimize\Service\ImageManagerAdapter;
 use Netresearch\NrImageOptimize\Service\ImageManagerFactory;
+use Netresearch\NrImageOptimize\Service\PendingVariantResponder;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use Netresearch\NrImageOptimize\Tests\Functional\EncoderProbeTrait;
 use Netresearch\NrImageOptimize\ViewHelpers\SourceSetViewHelper;
@@ -42,6 +43,7 @@ use TYPO3Fluid\Fluid\View\TemplateView;
 #[UsesClass(ImageManagerAdapter::class)]
 #[UsesClass(ImageManagerFactory::class)]
 #[UsesClass(ImageProcessedEvent::class)]
+#[UsesClass(PendingVariantResponder::class)]
 #[UsesClass(VariantServedEvent::class)]
 final class SourceSetViewHelperTest extends FunctionalTestCase
 {

@@ -19,6 +19,7 @@ use Netresearch\NrImageOptimize\Event\VariantServedEvent;
 use Netresearch\NrImageOptimize\Processor;
 use Netresearch\NrImageOptimize\Service\ImageManagerAdapter;
 use Netresearch\NrImageOptimize\Service\ImageManagerFactory;
+use Netresearch\NrImageOptimize\Service\PendingVariantResponder;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,6 +44,7 @@ use function getimagesize;
 #[UsesClass(ImageManagerAdapter::class)]
 #[UsesClass(ImageManagerFactory::class)]
 #[UsesClass(ImageProcessedEvent::class)]
+#[UsesClass(PendingVariantResponder::class)]
 #[UsesClass(VariantServedEvent::class)]
 #[UsesClass(VariantUrlSigner::class)]
 final class ProcessorTest extends FunctionalTestCase
