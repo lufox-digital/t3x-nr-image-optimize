@@ -370,7 +370,7 @@ final class ProcessorTest extends TestCase
      */
     private function writtenAs(string $variantPath): string
     {
-        return dirname($variantPath) . '/' . md5($variantPath) . '.part.' . pathinfo($variantPath, PATHINFO_EXTENSION);
+        return dirname($variantPath) . '/' . hash('xxh128', $variantPath) . '.part.' . pathinfo($variantPath, PATHINFO_EXTENSION);
     }
 
     /**

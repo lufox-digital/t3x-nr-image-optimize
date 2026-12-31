@@ -53,6 +53,7 @@ use function filter_var;
 use function fopen;
 use function fread;
 use function gmdate;
+use function hash;
 use function is_dir;
 use function is_file;
 use function is_link;
@@ -1750,7 +1751,7 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      */
     private function writeVariantFile(string $path, Closure $write): void
     {
-        $unfinished = dirname($path) . '/' . md5($path) . '.part.' . pathinfo($path, PATHINFO_EXTENSION);
+        $unfinished = dirname($path) . '/' . hash('xxh128', $path) . '.part.' . pathinfo($path, PATHINFO_EXTENSION);
 
         try {
             $write($unfinished);

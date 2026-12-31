@@ -41,7 +41,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 use function basename;
-use function dirname;
 use function fclose;
 use function file_put_contents;
 use function fopen;
@@ -154,23 +153,21 @@ final class ProcessorCompleteVariantTest extends FunctionalTestCase
     #[Test]
     public function abortedWritesOfOneVariantLeaveOneFileThatTheNextWriteReplaces(): void
     {
-        $abort = $this->processorWithSave(static function (string $path): never {
-            // What a process leaves that is killed while it writes.
-            file_put_contents($path, 'half');
-            file_put_contents(dirname($path) . '/seen', basename($path) . "\n", FILE_APPEND);
+        /** @var ArrayObject<int, string> $written */
+        $written = new ArrayObject();
+        $abort   = $this->processorWithSave(static function (string $path) use ($written): never {
+            $written->append($path);
 
             throw new RuntimeException('killed', 1798723402);
         });
         $abort->generateAndSend($this->signedVariantRequest(self::VARIANT));
         $abort->generateAndSend($this->signedVariantRequest(self::VARIANT));
 
-        $names = file($this->directory() . '/seen', FILE_IGNORE_NEW_LINES);
-        self::assertIsArray($names);
-        self::assertCount(2, $names);
-        self::assertSame($names[0], $names[1]);
-        unlink($this->directory() . '/seen');
+        self::assertCount(2, $written);
+        self::assertSame($written[0], $written[1]);
 
-        file_put_contents($this->directory() . '/' . $names[0], 'half');
+        // What a process leaves that is killed while it writes.
+        file_put_contents((string) $written[0], 'half');
 
         $processor = $this->processorWithSave(static function (string $path): void {
             file_put_contents($path, 'complete');
