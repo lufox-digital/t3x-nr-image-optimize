@@ -1,1 +1,0 @@
-- The time that a request waits for a variant which another request creates has a limit, if the lock strategy can be asked without blocking, as `FileLockStrategy`, the default of TYPO3, can. Before, it waited until the other request was finished.

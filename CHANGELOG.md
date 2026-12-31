@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [2.9.0] - 2026-12-31
+
+### Added
+
+- **Image while a variant is created.** A request that waits for a variant which another request creates gets a transparent image of the same size after one second. When the page is loaded again later, it gets the finished variant. The settings `pendingVariantWaitTime` (0 to 30 seconds), `pendingVariantFallback` (`transparent`, `color`, `original` or `none`) and `pendingVariantColor` change the time and the image. The answer has the header `Cache-Control: private, no-store`.
+
+### Fixed
+
+- The time that a request waits for a variant which another request creates has a limit, if the lock strategy can be asked without blocking, as `FileLockStrategy`, the default of TYPO3, can. Before, it waited until the other request was finished.
+
 ## [2.8.0] - 2026-12-31
 
 ### Changed
@@ -670,7 +680,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corrected crop variant examples.
 - Improved lazy loading behavior.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/netresearch/t3x-nr-image-optimize/compare/v2.6.0...v2.6.1
