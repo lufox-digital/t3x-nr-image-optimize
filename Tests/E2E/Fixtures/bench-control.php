@@ -12,7 +12,11 @@
 
 declare(strict_types=1);
 
+use Netresearch\NrImageOptimize\Processor;
+use TYPO3\CMS\Core\Core\Bootstrap;
+use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Information\Typo3Version;
+use TYPO3\CMS\Core\Locking\LockFactory;
 
 /*
  * Benchmark control endpoint for the e2e performance suite.
@@ -33,6 +37,12 @@ use TYPO3\CMS\Core\Information\Typo3Version;
  *       variants=1 deletes every variant file of both pipelines and the
  *                  sys_file_processedfile rows, i.e. "no image has ever been
  *                  processed"
+ *
+ *   GET /_bench/control.php?action=hold&ms=5000&signal=abc&paths[]=/processed/...
+ *       Holds the processing locks of these variants for the given time, as a
+ *       request does that creates them. While it holds all of them, the file
+ *       /_bench/abc.held exists. Apache ends this request after 60 seconds,
+ *       but the locks are held until the time is over.
  */
 
 header('Content-Type: application/json');
@@ -118,7 +128,52 @@ function typo3Version(string $instanceRoot): string
     return (new Typo3Version())->getVersion();
 }
 
+/**
+ * @param list<string> $paths  URL-decoded paths of the variants
+ * @param string       $signal Name of the file that exists next to this one while the locks are held
+ */
+function holdLocks(string $instanceRoot, array $paths, int $milliseconds, string $signal): int
+{
+    if (preg_match('/^[a-z0-9]+$/', $signal) !== 1) {
+        return 0;
+    }
+
+    $classLoader = require_once $instanceRoot . '/vendor/autoload.php';
+    SystemEnvironmentBuilder::run(1);
+    Bootstrap::init($classLoader);
+
+    // The processor names its locks itself.
+    $class     = new ReflectionClass(Processor::class);
+    $processor = $class->newInstanceWithoutConstructor();
+    $class->getProperty('lockFactory')->setValue($processor, new LockFactory());
+    $lockers = [];
+
+    foreach ($paths as $path) {
+        $locker = $class->getMethod('getLocker')->invoke($processor, $path . '-process');
+        $locker->acquire();
+        $lockers[] = $locker;
+    }
+
+    $signalFile = __DIR__ . '/' . $signal . '.held';
+    touch($signalFile);
+    usleep($milliseconds * 1000);
+
+    foreach ($lockers as $locker) {
+        $locker->release();
+    }
+
+    unlink($signalFile); // nosemgrep: php.lang.security.unlink-use.unlink-use -- the name holds letters and digits only
+
+    return count($lockers);
+}
+
 $action = $_GET['action'] ?? 'stat';
+
+if ($action === 'hold') {
+    $held = holdLocks($instanceRoot, array_map(strval(...), (array) ($_GET['paths'] ?? [])), (int) ($_GET['ms'] ?? 0), (string) ($_GET['signal'] ?? ''));
+    echo json_encode(['held' => $held]);
+    exit;
+}
 
 if ($action === 'reset') {
     $done = [];

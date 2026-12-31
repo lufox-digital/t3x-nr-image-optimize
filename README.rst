@@ -248,6 +248,8 @@ this behavior:
   ``pendingVariantColor`` -- how long a request waits while
   another one creates the same variant, and which image it gets
   after that time.
+* ``pendingVariantReload`` (default ``0``) -- adds a JavaScript
+  file that shows the finished image without a new page load.
 * ``additionalTrustedStorageSymlinks`` -- comma-separated
   directory names to trust when found as a symlink inside a
   Local FAL storage's base path (for example a relocated

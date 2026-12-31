@@ -750,6 +750,54 @@ the highest priority in the installation in both cases.
 If no lock can be created, the fallback is served and the error is
 logged.
 
+..  _configuration-pending-variant-reload:
+
+Show the finished image without a new page load
+-----------------------------------------------
+
+..  versionadded:: 2.10.0
+    The ``pendingVariantReload`` extension configuration setting.
+
+..  confval:: pendingVariantReload
+    :name: confval-pending-variant-reload
+    :type: boolean
+    :Default: 0
+
+    Adds a JavaScript file to pages on which the ``sourceSet``
+    ViewHelper renders a variant. The file asks the server for images
+    that are still being created and shows them when they are finished.
+
+    The setting is off by default, because it adds JavaScript to the
+    website. Flush the page cache after changing it. With
+    ``pendingVariantFallback`` set to ``original``, the file is added
+    too, but it changes only TIFF files, which get the transparent
+    image.
+
+How it works:
+
+*   Only images with an address below ``/processed/`` on the host of
+    the page are considered. CSS backgrounds are not.
+*   When all images are finished, no additional request is sent. The
+    exception is an image in one color in a browser that gives a script
+    no status of an image, such as Safari: it causes one question.
+*   The file asks for one image after the other, with a ``HEAD``
+    request and the header ``Prefer: wait=0``. The processor answers
+    such a request at once when another request creates the variant,
+    if the lock strategy can be asked without blocking.
+*   Two images that are not finished end a round of questions. The
+    time until the next round comes from the ``Retry-After`` header
+    and doubles while no image is finished. After five rounds in which
+    no image was finished, the placeholders stay until the page is
+    loaded again. Nothing is asked while the page is not visible.
+*   A question without an answer ends after 30 seconds. The
+    placeholders then stay until the page is loaded again.
+*   A finished image is requested with ``#1`` at the end of its
+    address. The other entries of ``srcset`` stay as they are.
+
+Without JavaScript, or when a request fails, the placeholders stay
+until the page is loaded again. A Content Security Policy has to
+permit ``script-src 'self'`` and ``connect-src 'self'``.
+
 ..  _configuration-trusted-storage-symlinks:
 
 Trusted storage symlinks

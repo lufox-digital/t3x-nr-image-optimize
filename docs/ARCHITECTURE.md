@@ -26,7 +26,8 @@ The extension serves processed image variants (WebP/AVIF fallbacks, responsive `
 | Events | `Classes/Event/ImageProcessedEvent.php`, `Classes/Event/VariantServedEvent.php` | Immutable PSR-14 DTOs, dispatched with guarded `try/catch` |
 | Commands | `Classes/Command/` | `AnalyzeImagesCommand`, `OptimizeImagesCommand` on shared `AbstractImageCommand` |
 | MaintenanceController | `Classes/Controller/MaintenanceController.php` | Extbase backend module (`Configuration/Backend/Modules.php`) |
-| SourceSetViewHelper | `Classes/ViewHelpers/SourceSetViewHelper.php` | Fluid `srcset`/`sizes` markup generator with static `getimagesize()` cache |
+| SourceSetViewHelper | `Classes/ViewHelpers/SourceSetViewHelper.php` | Fluid `srcset`/`sizes` markup generator with static `getimagesize()` cache; adds `ShowFinishedVariants.js` to the page when `pendingVariantReload` is on |
+| ShowFinishedVariants | `Resources/Public/JavaScript/ShowFinishedVariants.js` | Frontend script: asks for variants whose placeholder is displayed (`HEAD`, `Prefer: wait=0`) and shows them when they are finished |
 
 ## Dependency rules
 
@@ -51,5 +52,6 @@ Enforced by phpat (`Tests/Architecture/ArchitectureTest.php`, runs inside PHPSta
 - Sidecar generation is controlled by query parameters, never by `Accept` in the processor: `docs/adr/0001-format-negotiation-via-query-params.md`.
 - The web server negotiates AVIF/WebP by `Accept`; the processor answers in the format of the URL: `docs/adr/0002-format-negotiation-in-the-web-server.md`.
 - Placeholder with status 503 while a variant is created: `docs/adr/0003-placeholder-while-a-variant-is-created.md`.
+- A script of the extension replaces placeholders by finished variants, opt-in: `docs/adr/0004-show-finished-variants-with-a-script.md`.
 - PHPStan level 10 with an empty baseline; path-scoped ergebnis-rule suppressions are documented inline in `Build/phpstan.neon`.
 - Non-ASCII source paths are decoded via `SplFileInfo` to bypass Intervention v4's binary-content heuristic — see `CHANGELOG.md` 2.4.2.

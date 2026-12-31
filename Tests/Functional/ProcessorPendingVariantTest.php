@@ -167,6 +167,36 @@ final class ProcessorPendingVariantTest extends FunctionalTestCase
         self::assertLessThan(0.7, $seconds);
     }
 
+    /**
+     * @return array<string, array{string, string, float, float}>
+     */
+    public static function preferenceProvider(): array
+    {
+        return [
+            'no waiting'                          => ['5', 'wait=0', 0.0, 0.7],
+            'no waiting, with another preference' => ['5', 'respond-async, wait=0; foo', 0.0, 0.7],
+            'upper case and quoted'               => ['5', 'WAIT = "0"', 0.0, 0.7],
+            'parameter of another preference'     => ['2', 'respond-async; wait=0', 2.0, 4.0],
+            'longer than configured'              => ['0', 'wait=5', 0.0, 0.7],
+            'shorter than configured'             => ['2', 'wait=1', 2.0, 4.0],
+            'leading zero'                        => ['2', 'wait=01', 2.0, 4.0],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('preferenceProvider')]
+    public function clientCanOnlyPreferNotToWait(string $configured, string $preference, float $fewest, float $most): void
+    {
+        $this->configure(['pendingVariantWaitTime' => $configured]);
+        $this->holdLock(self::VARIANT, 8000);
+
+        [$response, $seconds] = $this->request(self::VARIANT, ['Prefer' => $preference]);
+
+        $this->assertPlaceholder($response, 50, 38);
+        self::assertGreaterThanOrEqual($fewest, $seconds);
+        self::assertLessThan($most, $seconds);
+    }
+
     #[Test]
     public function configuredWaitingTimeIsTheLimit(): void
     {
@@ -516,12 +546,20 @@ final class ProcessorPendingVariantTest extends FunctionalTestCase
     }
 
     /**
+     * @param array<string, string> $headers
+     *
      * @return array{ResponseInterface, float} The response and the seconds it took
      */
-    private function request(string $path): array
+    private function request(string $path, array $headers = []): array
     {
+        $request = $this->signedVariantRequest($path);
+
+        foreach ($headers as $name => $value) {
+            $request = $request->withHeader($name, $value);
+        }
+
         $start    = hrtime(true);
-        $response = $this->get(Processor::class)->generateAndSend($this->signedVariantRequest($path));
+        $response = $this->get(Processor::class)->generateAndSend($request);
 
         return [$response, (hrtime(true) - $start) / 1e9];
     }

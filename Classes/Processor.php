@@ -366,8 +366,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * VariantUrlSigner); 404 if the original image is missing or belongs to a
      * non-public FAL storage; 500 on processing errors; and 503 if the FAL
      * storages cannot be read. While another request creates the same variant,
-     * this one waits for the configured time and then gets the configured
-     * fallback (see PendingVariantResponder).
+     * this one waits for the configured time, or not at all if the client
+     * prefers that, and then gets the configured fallback (see
+     * PendingVariantResponder).
      *
      * @param ServerRequestInterface $request Incoming request containing the processed URL and query params
      *
@@ -496,7 +497,7 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
             return $this->respondWhilePending($urlInfo, $pendingVariantResponder);
         }
 
-        if (!$this->acquireLock($locker, $pendingVariantResponder->getWaitSeconds())) {
+        if (!$this->acquireLock($locker, $this->getWaitSeconds($request, $pendingVariantResponder))) {
             return $this->respondWhilePending($urlInfo, $pendingVariantResponder);
         }
 
@@ -1612,6 +1613,27 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
             'skipWebP' => is_string($query['skipWebP'] ?? null) && (bool) $query['skipWebP'],
             'skipAvif' => is_string($query['skipAvif'] ?? null) && (bool) $query['skipAvif'],
         ];
+    }
+
+    /**
+     * The configured waiting time, or none if the client prefers that.
+     *
+     * "Prefer: wait=0" (RFC 7240) is what ShowFinishedVariants.js sends. Other
+     * values are ignored, so a client cannot extend the waiting time. Commas
+     * separate the preferences; what follows a semicolon is a parameter.
+     *
+     * @param ServerRequestInterface  $request                 Incoming request
+     * @param PendingVariantResponder $pendingVariantResponder Knows the configured waiting time
+     *
+     * @return int Seconds
+     */
+    private function getWaitSeconds(ServerRequestInterface $request, PendingVariantResponder $pendingVariantResponder): int
+    {
+        if (preg_match('/(?:^|,)\s*wait\s*=\s*(?:0|"0")\s*(?:[,;]|$)/i', $request->getHeaderLine('Prefer')) === 1) {
+            return 0;
+        }
+
+        return $pendingVariantResponder->getWaitSeconds();
     }
 
     /**

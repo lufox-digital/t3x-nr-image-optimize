@@ -1,0 +1,12 @@
+<f:comment>
+    SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: Lufox Digital GmbH
+</f:comment>
+{namespace nrio=Netresearch\NrImageOptimize\ViewHelpers}
+<f:comment>Page of pending-variant.spec.ts: images whose variants the test keeps unfinished. The setting pendingVariantReload is off in this instance, because it would add the file to the benchmark pages too. So the page adds the file itself.</f:comment>
+<f:asset.script identifier="nr-image-optimize-show-finished-variants" src="EXT:nr_image_optimize/Resources/Public/JavaScript/ShowFinishedVariants.js" async="1" />
+<style>img { display: block; width: 25vw; height: auto; }</style>
+<nrio:sourceSet path="/fileadmin/benchmark/photo-01.jpg" width="320" height="200" responsiveSrcset="1" widthVariants="320,640" sizes="25vw" alt="Photo 1" />
+<nrio:sourceSet path="/fileadmin/benchmark/photo-02.jpg" width="320" height="200" set="{5000: {width: 320, height: 200}}" alt="Photo 2" />
+<nrio:sourceSet path="/fileadmin/benchmark/photo-03.jpg" width="320" height="200" lazyload="1" alt="Photo 3" />
+<p id="after">Text below the images</p>

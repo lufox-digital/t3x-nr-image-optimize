@@ -16,7 +16,9 @@ namespace Netresearch\NrImageOptimize\ViewHelpers;
 
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Page\AssetCollector;
 use TYPO3\CMS\Core\Resource\FileReference;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Utility\PathUtility;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
 
@@ -25,6 +27,7 @@ use function array_key_exists;
 use function array_map;
 use function array_unique;
 use function explode;
+use function filter_var;
 use function floor;
 use function getimagesize;
 use function htmlspecialchars;
@@ -65,6 +68,8 @@ final class SourceSetViewHelper extends AbstractViewHelper
      * @var list<int>
      */
     private const DEFAULT_WIDTH_VARIANTS = [480, 576, 640, 768, 992, 1200, 1800];
+
+    private const EXTENSION_KEY = 'nr_image_optimize';
 
     /**
      * Default quality for generated image variants.
@@ -170,6 +175,35 @@ final class SourceSetViewHelper extends AbstractViewHelper
         }
 
         return $this->renderLegacyDensitySrcset($width, $height);
+    }
+
+    /**
+     * Add the file that replaces placeholders by the finished variants, if the
+     * setting is on. The page gets it once, however many images it has.
+     */
+    private function addScript(): void
+    {
+        // Not through ExtensionConfiguration: when the settings are missing, it
+        // writes the configuration file of TYPO3.
+        $setting = $GLOBALS['TYPO3_CONF_VARS'] ?? null;
+
+        foreach (['EXTENSIONS', self::EXTENSION_KEY, 'pendingVariantReload'] as $key) {
+            if (!is_array($setting)) {
+                return;
+            }
+
+            $setting = $setting[$key] ?? null;
+        }
+
+        if (!filter_var($setting, FILTER_VALIDATE_BOOL)) {
+            return;
+        }
+
+        GeneralUtility::makeInstance(AssetCollector::class)->addJavaScript(
+            'nr-image-optimize-show-finished-variants',
+            'EXT:nr_image_optimize/Resources/Public/JavaScript/ShowFinishedVariants.js',
+            ['async' => 'async'],
+        );
     }
 
     /**
@@ -523,6 +557,8 @@ final class SourceSetViewHelper extends AbstractViewHelper
         if (array_key_exists('extension', $pathInfo) && strtolower($pathInfo['extension']) === 'svg') {
             return $path;
         }
+
+        $this->addScript();
 
         $generatorConfig = 'w' . $width . 'h' . $height . 'm' . $this->getArgMode() . 'q' . $quality;
 

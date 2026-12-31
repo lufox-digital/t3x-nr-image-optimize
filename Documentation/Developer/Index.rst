@@ -155,7 +155,9 @@ Processor
         fallback: a placeholder image with HTTP 503, a redirect to
         the original, or HTTP 503 without an image (see
         :ref:`configuration-pending-variant`). No
-        ``VariantServedEvent`` is dispatched for a fallback.
+        ``VariantServedEvent`` is dispatched for a fallback. A
+        request with the header ``Prefer: wait=0`` does not wait, if the
+        lock strategy can be asked without blocking.
     -   Writes the variant and its sidecars under a temporary
         name and renames each file when it is complete, so that
         the web server never delivers half of an image.

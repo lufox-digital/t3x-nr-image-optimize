@@ -30,6 +30,8 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Page\AssetCollector;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Fluid\Core\Rendering\RenderingContextFactory;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 use TYPO3Fluid\Fluid\View\TemplateView;
@@ -69,6 +71,52 @@ final class SourceSetViewHelperTest extends FunctionalTestCase
         self::assertStringContainsString('srcset=', $output);
         self::assertStringContainsString('alt="Test"', $output);
         self::assertStringContainsString('/processed/', $output);
+    }
+
+    /**
+     * @return array<string, array{array<string, string>|null, string, int}>
+     */
+    public static function reloadProvider(): array
+    {
+        $image = '<nrio:sourceSet path="/fileadmin/test-image.png" width="100" height="75" alt="" />';
+
+        return [
+            'on, two images'                 => [['pendingVariantReload' => '1'], $image . $image, 1],
+            'on, image from another website' => [['pendingVariantReload' => '1'], '<nrio:sourceSet path="https://example.com/a.png" width="100" height="75" alt="" />', 0],
+            'on, image without a variant'    => [['pendingVariantReload' => '1'], '<nrio:sourceSet path="/fileadmin/logo.svg" width="100" height="75" alt="" />', 0],
+            'on, no image'                   => [['pendingVariantReload' => '1'], 'text', 0],
+            'off'                            => [['pendingVariantReload' => '0'], $image, 0],
+            'missing, as after an update'    => [['qualityWebp' => '75'], $image, 0],
+            'no settings at all'             => [null, $image, 0],
+        ];
+    }
+
+    /**
+     * @param array<string, string>|null $settings
+     */
+    #[Test]
+    #[DataProvider('reloadProvider')]
+    public function scriptIsAddedOnceToPagesWithVariantsWhenTheSettingIsOn(?array $settings, string $template, int $expected): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize'] = $settings;
+
+        $file   = Environment::getConfigPath() . '/system/settings.php';
+        $before = file_get_contents($file);
+
+        $this->renderTemplate('{namespace nrio=Netresearch\\NrImageOptimize\\ViewHelpers}' . $template);
+
+        $scripts = $this->get(AssetCollector::class)->getJavaScripts();
+        self::assertCount($expected, $scripts);
+
+        foreach ($scripts as $script) {
+            self::assertIsArray($script);
+            self::assertIsString($script['source']);
+            self::assertFileExists(GeneralUtility::getFileAbsFileName($script['source']));
+            self::assertSame(['async' => 'async'], $script['attributes']);
+        }
+
+        self::assertSame($settings, $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_image_optimize']);
+        self::assertSame($before, file_get_contents($file));
     }
 
     #[Test]

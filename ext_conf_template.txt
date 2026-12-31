@@ -27,3 +27,6 @@ pendingVariantFallback = transparent
 
 # cat=pending/enable/30; type=color; label=Color of the image in one color: hexadecimal value, for example #cccccc.
 pendingVariantColor = #cccccc
+
+# cat=pending/enable/40; type=boolean; label=Show the finished image without a new page load: adds a JavaScript file to pages with images of the sourceSet ViewHelper. It asks for images that are still being created and shows them when they are finished. A Content Security Policy has to permit script-src 'self' and connect-src 'self'.
+pendingVariantReload = 0

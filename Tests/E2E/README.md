@@ -20,8 +20,8 @@ BENCHMARK_ITERATIONS=5 make test-e2e
 Only Docker (or Podman) is needed. `Build/Scripts/runTests.sh -s e2e` builds
 MariaDB, a composer-installed TYPO3 with this working tree as the extension,
 PHP-FPM and Apache with the format negotiation rules of the manual
-(`Documentation/Configuration/_negotiation-apache.conf`), then drives Chromium
-from the Playwright image against it.
+(`Documentation/Configuration/_negotiation-apache.conf`), then drives the
+browsers of the Playwright image against it.
 The hooks in `Build/Scripts/runTests.conf` (`e2e_provision_*`) seed the
 benchmark pages, and `Fixtures/seed.php` generates 24 synthetic 3000×2000
 JPEGs so that no large binaries live in the repository.
@@ -69,3 +69,13 @@ The suite fails when the architectural claims stop holding:
 - with lazy loading, the extension processes fewer images than core.
 
 Absolute numbers are reported, never asserted: they depend on the machine.
+
+# Browser test of pending variants
+
+`tests/pending-variant.spec.ts` opens a page whose variants are still being
+created, in Chromium, Firefox and WebKit. It checks that
+`ShowFinishedVariants.js` replaces the placeholders, keeps the other `srcset`
+candidates, sends no question on a finished page, stops asking, pauses while
+the page is hidden, and leaves the page as it is without JavaScript, without
+`connect-src` and without a connection. `make test-e2e` runs it after the
+benchmark.
