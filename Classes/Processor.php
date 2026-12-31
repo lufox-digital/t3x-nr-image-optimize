@@ -354,8 +354,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * the source file is not an image of a supported type; 403 if a variant
      * that does not exist yet is requested without a valid signature (see
      * VariantUrlSigner); 404 if the original image is missing or belongs to a
-     * non-public FAL storage; 500 on processing errors; and 503 if a lock
-     * cannot be acquired in time or the FAL storages cannot be read.
+     * non-public FAL storage; 500 on processing errors; and 503 if the
+     * lock fails with an error or the FAL storages cannot be read. While
+     * another request creates the same variant, this one waits for it.
      *
      * @param ServerRequestInterface $request Incoming request containing the processed URL and query params
      *
