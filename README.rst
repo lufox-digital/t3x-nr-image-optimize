@@ -29,7 +29,7 @@ for TYPO3 on three layers:
 -   **On demand in the frontend.** Variants are processed lazily
     when first requested through the ``/processed/`` URL, with
     support for modern formats (WebP, AVIF), responsive
-    ``srcset`` generation, and automatic format negotiation.
+    ``srcset`` generation, and format negotiation by the web server.
 -   **In bulk from the CLI.** Two console commands iterate the
     FAL index to optimize or report optimization potential on
     the entire installation.
@@ -84,7 +84,10 @@ Features
     requests when first fetched by a browser, and served as static
     files from then on.
 -   **Modern format support.** Automatic WebP and AVIF
-    conversion with fallback to original formats.
+    conversion. Apache and nginx deliver these files to clients that
+    accept them with the documented `web server rules
+    <https://docs.typo3.org/p/netresearch/nr-image-optimize/main/en-us/Configuration/Index.html#configuration-negotiation-rules>`_;
+    without the rules, visitors get the original format.
 -   **Responsive images.** Built-in ``SourceSetViewHelper``
     for ``srcset`` and ``sizes`` generation.
 -   **Render modes.** Choose between ``cover`` and ``fit``
@@ -224,7 +227,10 @@ Supported options:
 Configuration
 =============
 
-The extension works out of the box with sensible defaults.
+The extension works out of the box with sensible defaults, except
+for one step: add the `web server rules
+<https://docs.typo3.org/p/netresearch/nr-image-optimize/main/en-us/Configuration/Index.html#configuration-negotiation-rules>`__
+to deliver the AVIF and WebP files.
 Images accessed via the ``/processed/`` path are automatically
 optimized by the frontend middleware; uploaded images are
 compressed by the event listener.
@@ -345,10 +351,9 @@ config is a concatenation of any of ``w<n>``, ``h<n>``, ``q<n>``,
 ``m<n>`` (width, height, quality 1--100, mode ``0`` = cover / ``1`` =
 fit). ``<ext>`` is one of ``jpg``, ``jpeg``, ``png``, ``gif``,
 ``webp``, ``avif``, ``bmp``, ``tif``, ``tiff``.
-The processor decides at response time whether to serve the
-original, the ``.webp`` sidecar, or the ``.avif`` sidecar: it serves
-the first of AVIF, WebP, original that exists on disk and does not
-inspect the ``Accept`` header. The ``skipWebP`` / ``skipAvif`` query
+The processor answers in the format of the URL and does not inspect
+the ``Accept`` header; the web server rules choose between the
+original and the ``.avif`` and ``.webp`` sidecars. The ``skipWebP`` / ``skipAvif`` query
 flags suppress generation of the respective sidecar. Path traversal sequences are rejected; ``w`` / ``h`` are
 clamped to 1--8192 and ``q`` to 1--100.
 

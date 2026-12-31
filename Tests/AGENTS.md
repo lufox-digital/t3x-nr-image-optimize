@@ -53,6 +53,7 @@ Tests/
 ├── Unit/                    (no TYPO3 bootstrap beyond Environment::initialize)
 │   ├── Command/              AnalyzeImages, OptimizeImages, AbstractImageCommand
 │   ├── Controller/           MaintenanceController (plant ServerRequest for BE context)
+│   ├── Documentation/        NegotiationRules (the shipped Apache/nginx rules)
 │   ├── Event/                ImageProcessedEvent, VariantServedEvent
 │   ├── EventListener/        OptimizeOnUploadListener
 │   ├── Middleware/           ProcessingMiddleware

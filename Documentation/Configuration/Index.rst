@@ -312,10 +312,9 @@ that is not on disk yet is only created for a signed URL (see
 ``<ext>``
     Source image extension: ``jpg``, ``jpeg``, ``png``, ``gif``,
     ``webp``, ``avif``, ``bmp``, ``tif`` or ``tiff`` (any case).
-    Other extensions are answered with HTTP 400. The processor decides at
-    response time whether to serve the original, the
-    ``.webp`` sidecar, or the ``.avif`` sidecar, based on
-    which of these files exist on disk (see
+    Other extensions are answered with HTTP 400. The processor answers in
+    this format; the web server can answer with the ``.webp`` or
+    ``.avif`` sidecar instead (see
     :ref:`configuration-variant-negotiation`).
 
 ..  code-block:: text
@@ -389,10 +388,84 @@ file to disk and additionally produces a ``.webp`` and an
 ``.avif`` sidecar (same base name), unless the format is turned
 off (see :ref:`configuration-sidecar-formats`).
 
-The processor does not inspect the ``Accept`` request header.
-On each request it serves the first non-empty file it finds on
-disk, in this order: the ``.avif`` sidecar, the ``.webp``
-sidecar, the original format.
+..  versionchanged:: 2.8.0
+    The processor always answers in the format of the URL. Before, it
+    answered with the AVIF or WebP sidecar whether or not the client
+    accepts that format.
+
+The web server chooses the format, because it delivers every
+request after the first one:
+
+-   **First request of a variant.** The processor writes the files
+    and answers in the format of the URL, for example JPEG. It does
+    not inspect the ``Accept`` request header.
+-   **Every later request, without web server rules.** The web server
+    delivers the file that the URL names. The sidecars exist on disk,
+    but no visitor gets them.
+-   **Every later request, with the rules in**
+    :ref:`configuration-negotiation-rules`: The web server delivers the
+    AVIF sidecar, else the WebP sidecar, else the original format. It
+    takes the first file that exists and whose format the client names
+    in its ``Accept`` header.
+
+..  _configuration-negotiation-rules:
+
+Web server rules for AVIF and WebP
+----------------------------------
+
+The sidecar of :file:`hero.w1200h800m0q85.jpg` is
+:file:`hero.w1200h800m0q85.jpg.avif`: the full name of the variant plus
+the suffix. A URL that ends in ``.avif`` is not negotiated.
+
+**Apache:** append these rules to :file:`public/.htaccess`. They need
+``mod_rewrite`` and ``mod_headers``; without one of them the web server
+delivers the original format. Do not put them into
+:file:`public/processed/`: clearing the processed images empties that
+directory.
+
+..  literalinclude:: _negotiation-apache.conf
+    :language: apache
+    :caption: public/.htaccess
+
+**nginx:** the rules have two parts, one for the ``http`` block and one
+for the ``server`` block. A request is handled by one ``location`` only,
+so repeat the directives that your other image location sets, such as
+``expires`` or further ``add_header`` lines, in this one.
+
+..  literalinclude:: _negotiation-nginx.conf
+    :language: nginx
+    :caption: nginx configuration
+
+nginx does not check the size of a file. Before you activate its rules,
+delete empty sidecars that an earlier version left on disk when the
+image library could not encode a format:
+
+..  code-block:: bash
+    :caption: Delete empty files below public/processed/
+
+    find -L public/processed -type f -size 0 -delete
+
+Check the result with a variant that exists. Each command has to show
+the content type that it asks for and ``Vary: Accept``:
+
+..  code-block:: bash
+    :caption: Ask for AVIF, WebP and the original format
+
+    curl -sI -H 'Accept: image/avif' 'https://example.org/processed/...jpg'
+    curl -sI -H 'Accept: image/webp' 'https://example.org/processed/...jpg'
+    curl -sI -H 'Accept: image/jpeg' 'https://example.org/processed/...jpg'
+
+..  warning::
+    A shared cache in front of the web server (CDN, reverse proxy) has to
+    keep one copy per ``Accept`` header, as ``Vary: Accept`` demands. Some
+    CDNs ignore this header for images or need a setting for it. With such
+    a cache do not activate the rules: it would deliver AVIF to clients
+    that cannot show it.
+
+..  _configuration-skip-flags:
+
+Skip a sidecar per URL
+----------------------
 
 Two query parameters let callers opt out of sidecar generation
 for individual URLs:
@@ -409,14 +482,10 @@ renders when its :confval:`skipWebP <confval-skip-webp>` or
 
 The flags only control generation. The query string is not part
 of the variant file name, so a URL with a skip flag shares its
-files with the same URL without it: a sidecar already written
-for that variant is served either way, and a variant first created
-with a skip flag gets no such sidecar later until the processed
+files with the same URL without it: the web server rules use a
+sidecar already written for that variant either way, and a variant
+first created with a skip flag gets no such sidecar later until the processed
 images are cleared (see :ref:`maintenance-clear`).
-
-These flags are useful when specific consumers (for example
-e-mail clients or legacy RSS renderers) cannot handle modern
-formats.
 
 ..  _configuration-sidecar-quality:
 
@@ -502,8 +571,8 @@ The per-URL ``skipWebP`` and ``skipAvif`` query parameters (see
 is generated only if its switch is on and the URL does not skip it.
 
 ..  attention::
-    The switches only control generation. Sidecars already on disk are
-    still served. Clear already-processed images (see
+    The switches only control generation. The web server rules still use
+    sidecars already on disk. Clear already-processed images (see
     :ref:`maintenance-clear`) to remove them.
 
 ..  _configuration-cache-headers:
@@ -512,15 +581,23 @@ Cache headers
 =============
 
 Processed variant URLs are effectively content-addressed -- any
-change to dimensions, quality, or format produces a different
-URL. The processor therefore responds with an immutable,
-long-lived cache header:
+change to dimensions or quality produces a different URL. The
+processor therefore responds with an immutable, long-lived cache
+header:
 
 ..  code-block:: text
 
-    Cache-Control: public, max-age=31536000, immutable
+    Cache-Control: public, max-age=31536000, s-maxage=3600, immutable
+    Vary: Accept
 
-This value is a compile-time constant and not user-configurable.
+Browsers keep the answer for a year. Shared caches ask again after
+an hour, because the web server can answer the same URL with an AVIF
+or WebP sidecar from the second request on (see
+:ref:`configuration-negotiation-rules`).
+
+These values are compile-time constants and not user-configurable.
+They apply to answers of the processor; the web server sets the cache
+headers of the files that it delivers itself.
 
 ..  _configuration-image-driver:
 

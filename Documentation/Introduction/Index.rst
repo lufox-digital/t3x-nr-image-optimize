@@ -31,9 +31,11 @@ compresses images in TYPO3 on three independent layers:
     processor parses the URL, loads the original via
     `Intervention Image <https://image.intervention.io/>`__,
     produces a resized/recropped variant, optionally writes a
-    matching WebP and AVIF sidecar, and streams the best result
-    back to the client. Variants are cached on disk and served
-    with long-lived HTTP caching headers.
+    matching WebP and AVIF sidecar, and streams the variant back to
+    the client in its source format. Variants are cached on disk and
+    served with long-lived HTTP caching headers. The web server
+    delivers the sidecars to clients that accept them once its
+    :ref:`rules <configuration-negotiation-rules>` are active.
 
 **In bulk from the CLI**
     Two Symfony Console commands iterate the FAL index:
@@ -167,8 +169,10 @@ In short:
     in both cases.
 -   **Per image, the extension does more work by default** -- three
     formats, 13.5 s against 8.3 s of CPU for 24 images -- and less for
-    the same single format (6.9 s against 9.2 s); it delivers fewer
-    bytes where the browser accepts AVIF or WebP.
+    the same single format (6.9 s against 9.2 s). The extra formats
+    save bytes on every later visit, but only with the
+    :ref:`web server rules <configuration-negotiation-rules>`; the
+    numbers of this benchmark were measured without them.
 
 ..  _introduction-performance-reproduce:
 
@@ -210,8 +214,10 @@ Features
     request, when a browser first asks for it, and served as a static
     file from then on (see :ref:`introduction-performance`).
 -   **Next-gen format support.** Automatic WebP and AVIF sidecar
-    generation, served in the order AVIF, WebP, original format,
-    with per-URL ``skipWebP`` / ``skipAvif`` opt-outs that the
+    generation. Apache and nginx deliver them by the ``Accept``
+    header once the documented
+    :ref:`rules <configuration-negotiation-rules>` are active. There
+    are per-URL ``skipWebP`` / ``skipAvif`` opt-outs that the
     ViewHelper sets through its arguments of the same name (see
     :ref:`usage-skip-formats`).
 -   **Responsive images.**

@@ -173,6 +173,13 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     private const CACHE_MAX_AGE = 31_536_000;
 
     /**
+     * Cache-Control s-maxage in seconds. The processor answers in the requested
+     * format; a shared cache asks again after this time and then gets the AVIF
+     * or WebP sidecar from a web server that negotiates by the Accept header.
+     */
+    private const SHARED_CACHE_MAX_AGE = 3_600;
+
+    /**
      * Extension key used to read the "additionalTrustedStorageSymlinks"
      * extension configuration setting.
      */
@@ -332,23 +339,24 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     /**
      * Entry point invoked by the middleware to handle a processed image request.
      *
-     * First checks whether the requested variant (or a preferred AVIF/WebP version)
-     * already exists on disk and serves it directly with full HTTP caching headers,
-     * avoiding all image processing overhead.
+     * First checks whether the requested variant already exists on disk and serves
+     * it directly with full HTTP caching headers, avoiding all image processing
+     * overhead.
      *
      * If no cached file exists, parses the requested variant from the URI, validates
      * that all derived paths remain within the TYPO3 public root, acquires a processing
      * lock to avoid duplicate work, loads and resizes/crops the original image, writes
      * the processed files (including optional WebP/AVIF variants), and returns a
-     * PSR-7 response with the best available representation.
+     * PSR-7 response with the variant in the requested format.
      *
      * Returns 400 if the URL does not match the expected pattern (including an
      * extension outside the supported image types), path validation fails, or
      * the source file is not an image of a supported type; 403 if a variant
      * that does not exist yet is requested without a valid signature (see
      * VariantUrlSigner); 404 if the original image is missing or belongs to a
-     * non-public FAL storage; 500 on processing errors; and 503 if a lock
-     * cannot be acquired in time or the FAL storages cannot be read.
+     * non-public FAL storage; 500 on processing errors; and 503 if the
+     * lock fails with an error or the FAL storages cannot be read. While
+     * another request creates the same variant, this one waits for it.
      *
      * @param ServerRequestInterface $request Incoming request containing the processed URL and query params
      *
@@ -537,8 +545,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     /**
      * Attempt to serve an already-processed variant directly from disk.
      *
-     * Checks for AVIF and WebP variants first (preferred formats), then falls
-     * back to the primary variant file. Returns null if no cached file exists.
+     * Serves the requested format only, never a sidecar: the web server chooses
+     * between the files by the Accept header (docs/adr/0002). Returns null if no
+     * cached file exists.
      *
      * @param string $pathVariant Absolute path to the primary variant file
      * @param string $extension   Lowercased extension of the original request
@@ -547,28 +556,6 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      */
     private function serveCachedVariant(string $pathVariant, string $extension): ?ResponseInterface
     {
-        // Prefer AVIF, then WebP, then the original format. Each step falls
-        // through to the next when buildFileResponse returns null — which it
-        // does for missing AND for 0-byte files (see buildFileResponse). That
-        // matters when e.g. Imagick silently writes an empty .avif because
-        // the encoder isn't installed: we must not short-circuit on the empty
-        // file and skip a valid WebP/primary that's also on disk.
-        if (!$this->isAvifImage($extension)) {
-            $response = $this->buildFileResponse($pathVariant . '.avif', 'image/avif');
-
-            if ($response instanceof ResponseInterface) {
-                return $response;
-            }
-        }
-
-        if (!$this->isWebpImage($extension)) {
-            $response = $this->buildFileResponse($pathVariant . '.webp', 'image/webp');
-
-            if ($response instanceof ResponseInterface) {
-                return $response;
-            }
-        }
-
         $mimeType = self::EXTENSION_MIME_MAP[$extension] ?? 'application/octet-stream';
 
         return $this->buildFileResponse($pathVariant, $mimeType);
@@ -578,8 +565,9 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * Build a PSR-7 response that streams a file from disk with HTTP caching headers.
      *
      * Sets Cache-Control for long-term immutable caching (processed image URLs are
-     * content-addressed), ETag based on file path and modification time, and
-     * Last-Modified from the filesystem timestamp.
+     * content-addressed), Vary because the web server may answer the same URL with
+     * a sidecar, ETag based on file path and modification time, and Last-Modified
+     * from the filesystem timestamp.
      *
      * @param string $filePath Absolute path to the file to serve
      * @param string $mimeType MIME type for the Content-Type header
@@ -595,20 +583,16 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         $fileSize  = filesize($filePath);
         $fileMtime = filemtime($filePath);
 
-        // Treat 0-byte variant files as "not present" so buildOutputResponse's
-        // AVIF -> WebP -> primary fallback chain skips over them. Empty
-        // variant files occur when a driver silently writes nothing (most
-        // often: Imagick builds without AVIF encoder support leave an empty
-        // .avif next to a valid PNG). Returning that empty file to the
-        // client is strictly worse than falling back to the format that
-        // actually has pixels.
+        // Treat 0-byte variant files as "not present". They occur when a driver
+        // silently writes nothing.
         if ($fileSize === false || $fileSize === 0) {
             return null;
         }
 
         $response = $this->responseFactory->createResponse(200)
             ->withHeader('Content-Type', $mimeType)
-            ->withHeader('Cache-Control', 'public, max-age=' . self::CACHE_MAX_AGE . ', immutable')
+            ->withHeader('Cache-Control', 'public, max-age=' . self::CACHE_MAX_AGE . ', s-maxage=' . self::SHARED_CACHE_MAX_AGE . ', immutable')
+            ->withHeader('Vary', 'Accept')
             ->withHeader('Content-Length', (string) $fileSize)
             ->withBody($this->streamFactory->createStreamFromFile($filePath));
 
@@ -1747,7 +1731,7 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * @param string                 $path  Absolute path of the variant file
      * @param Closure(string): mixed $write Writes the content to the path it is given
      *
-     * @throws RuntimeException If the written file cannot be renamed
+     * @throws RuntimeException If no data was written or the file cannot be renamed
      */
     private function writeVariantFile(string $path, Closure $write): void
     {
@@ -1761,6 +1745,12 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
 
         try {
             $write($unfinished);
+
+            // The web server picks a sidecar by its existence, and nginx cannot
+            // check the size, so an empty file must not get the final name.
+            if (!is_file($unfinished) || filesize($unfinished) === 0) {
+                throw new RuntimeException(sprintf('No data was written for variant path "%s"', $path));
+            }
 
             if (!rename($unfinished, $path)) {
                 throw new RuntimeException(sprintf('Failed to rename "%s" to variant path "%s"', $unfinished, $path));
@@ -1805,39 +1795,18 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     }
 
     /**
-     * Build the PSR-7 response with the best available image representation.
-     *
-     * Prefers AVIF, then WebP, falling back to the processed original format.
-     * All responses include HTTP caching headers (Cache-Control, ETag, Last-Modified)
-     * since processed image URLs are content-addressed.
+     * Build the PSR-7 response for a variant that was just written.
      *
      * @param string $extension   Lowercased extension of the variant
      * @param string $pathVariant Absolute path of the primary variant file
      *
-     * @return ResponseInterface The image response with appropriate Content-Type and caching headers
+     * @return ResponseInterface The image response, or a 500 response if the file cannot be served
      */
     private function buildOutputResponse(
         string $extension,
         string $pathVariant,
     ): ResponseInterface {
-        if (!$this->isAvifImage($extension) && $this->hasVariantFor($pathVariant, 'avif')) {
-            $response = $this->buildFileResponse($pathVariant . '.avif', 'image/avif');
-
-            if ($response instanceof ResponseInterface) {
-                return $response;
-            }
-        }
-
-        if (!$this->isWebpImage($extension) && $this->hasVariantFor($pathVariant, 'webp')) {
-            $response = $this->buildFileResponse($pathVariant . '.webp', 'image/webp');
-
-            if ($response instanceof ResponseInterface) {
-                return $response;
-            }
-        }
-
-        $mimeType = self::EXTENSION_MIME_MAP[$extension] ?? 'application/octet-stream';
-        $response = $this->buildFileResponse($pathVariant, $mimeType);
+        $response = $this->serveCachedVariant($pathVariant, $extension);
 
         if ($response instanceof ResponseInterface) {
             return $response;
@@ -1996,19 +1965,6 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         );
 
         return $this->buildOutputResponse($urlInfo['extension'], $urlInfo['pathVariant']);
-    }
-
-    /**
-     * Check whether a processed variant file exists for the given extension.
-     *
-     * @param string $pathVariant Base path (without extension) of the variant
-     * @param string $variant     File extension without dot (e.g., 'webp', 'avif')
-     *
-     * @return bool True if the variant file exists
-     */
-    private function hasVariantFor(string $pathVariant, string $variant): bool
-    {
-        return file_exists($pathVariant . '.' . $variant);
     }
 
     /**

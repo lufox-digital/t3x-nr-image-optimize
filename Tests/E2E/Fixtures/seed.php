@@ -26,6 +26,8 @@ use TYPO3\CMS\Core\Crypto\HashService;
  *   - 24 synthetic 3000x2000 JPEG "photos" in public/fileadmin/benchmark/
  *     (plasma fractals, one seed per image so no two files are identical)
  *   - public/_bench/control.php, the reset/stat endpoint the suite calls
+ *   - the documented Apache rules for AVIF and WebP at the end of
+ *     public/.htaccess
  *   - four pages below the root page, one per benchmark template
  *   - for the ext-eager-jpeg page, the signatures of its hand-written
  *     /processed/ URLs (pages.abstract), made with the instance's
@@ -78,6 +80,13 @@ if (!is_dir($benchDir) && !mkdir($benchDir, 0o777, true) && !is_dir($benchDir)) 
 
 if (!copy('/extension/Tests/E2E/Fixtures/bench-control.php', $benchDir . '/control.php')) {
     fwrite(STDERR, "seed: cannot install control endpoint\n");
+    exit(1);
+}
+
+$rules = file_get_contents('/extension/Documentation/Configuration/_negotiation-apache.conf');
+
+if ($rules === false || file_put_contents(INSTANCE_ROOT . '/public/.htaccess', "\n" . $rules, FILE_APPEND) === false) {
+    fwrite(STDERR, "seed: cannot install the format negotiation rules\n");
     exit(1);
 }
 
