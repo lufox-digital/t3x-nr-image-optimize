@@ -185,6 +185,36 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
     }
 
     /**
+     * The unfinished file is written next to the variant, so through the same
+     * symlink, and the rename replaces the variant on the external mount.
+     */
+    #[Test]
+    public function variantUnderSymlinkedProcessedIsReplacedInOneStep(): void
+    {
+        $directory = $this->externalMount . '/processed/fileadmin';
+        $variant   = $directory . '/test-image.w50h38m0q80.png';
+        mkdir($directory, 0o777, true);
+
+        // An empty file counts as "no variant". Its handle shows whether the
+        // processor writes into the file that readers see or replaces it.
+        file_put_contents($variant, '');
+        $reader = fopen($variant, 'rb');
+        self::assertIsResource($reader);
+
+        $response = $this->get(Processor::class)->generateAndSend(
+            $this->signedVariantRequest('/processed/fileadmin/test-image.w50h38m0q80.png', 'skipWebP=1&skipAvif=1'),
+        );
+        $status = fstat($reader);
+        fclose($reader);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertIsArray($status);
+        self::assertSame(0, $status['size']);
+        self::assertIsArray(getimagesize($variant));
+        self::assertSame([$variant], glob($directory . '/*'));
+    }
+
+    /**
      * Serving an already-cached variant under a symlinked public/processed
      * (the #70 follow-up path-variant branch of isPathWithinAllowedRoots)
      * must succeed on the second request too.
