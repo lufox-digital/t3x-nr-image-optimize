@@ -3,8 +3,9 @@
 
 path: ./
 jobs: 10
-cache-dir: .Build/.phplint.cache
+# phplint 9.8.4 stops without the PHP extension APCu when a cache is on.
+cache-adapter: never
 extensions:
     - php
 exclude:
-    - .build
+    - '#^\.Build/#'
