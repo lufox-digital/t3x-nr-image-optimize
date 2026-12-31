@@ -579,10 +579,12 @@ Image types
     Quality is clamped to 1--100.
 
 ``LOCK_MAX_RETRIES``
-    Up to 10 attempts (at 100 ms intervals) to acquire the
-    per-variant processing lock before returning HTTP 503.
-    Prevents duplicate work when multiple clients hit the
-    same uncached variant simultaneously.
+    When several clients request the same uncached variant
+    at the same time, one request processes it. The others
+    wait until the lock is free and then serve the finished
+    file. Only when the lock itself fails with an error, the
+    processor tries again, up to 10 times at 100 ms
+    intervals, and then returns HTTP 503.
 
 ..  _configuration-trusted-storage-symlinks:
 
