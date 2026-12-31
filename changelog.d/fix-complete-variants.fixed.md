@@ -1,1 +1,1 @@
-- A variant is written completely before it is served. A request that arrived while the file was being written could get an incomplete image, and an aborted write left one that was served from then on.
+- A variant is written completely before it is served. A request that arrived while the file was being written could get an incomplete image, and an aborted write left one that was served from then on. An incomplete file that an earlier version left stays until the processed images are cleared once: function *Clear processed images* in the maintenance module.
