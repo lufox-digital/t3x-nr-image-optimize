@@ -310,13 +310,13 @@ final class ProcessorTest extends TestCase
      *
      * The optional parameters cover the remaining save() wirings of the
      * processAndRespond* family so that no call site has to re-implement the
-     * callback: an exact invocation count, a white list of accepted paths and
-     * the exceptions thrown for the WebP/AVIF variant paths.
+     * callback: an exact invocation count and the exceptions thrown for the
+     * WebP/AVIF variant paths. The path is a temporary one, see
+     * {@see self::writtenFiles()} for the final names.
      *
      * @param MockObject&ImageInterface $image             Image mock receiving the save() expectation
      * @param string                    $writeContents     Payload to write to the saved path
      * @param int|null                  $expectedCallCount Exact number of expected invocations, null for "at least once"
-     * @param list<string>|null         $allowedPaths      When given, every saved path must be one of these
      * @param Throwable|null            $webpError         Thrown instead of writing when the path ends in ".webp"
      * @param Throwable|null            $avifError         Thrown instead of writing when the path ends in ".avif"
      *
@@ -324,9 +324,8 @@ final class ProcessorTest extends TestCase
      */
     private function captureSaveCall(
         MockObject $image,
-        string $writeContents = '',
+        string $writeContents = 'processed',
         ?int $expectedCallCount = 1,
-        ?array $allowedPaths = null,
         ?Throwable $webpError = null,
         ?Throwable $avifError = null,
     ): ArrayObject {
@@ -342,14 +341,10 @@ final class ProcessorTest extends TestCase
         }
 
         $image->expects($invocationRule)->method('save')->willReturnCallback(
-            static function (?string $path = null, mixed ...$options) use ($capture, $image, $writeContents, $allowedPaths, $webpError, $avifError): ImageInterface {
+            static function (?string $path = null, mixed ...$options) use ($capture, $image, $writeContents, $webpError, $avifError): ImageInterface {
                 if ($capture['path'] === null) {
                     $capture['path']    = $path;
                     $capture['options'] = $options;
-                }
-
-                if ($allowedPaths !== null) {
-                    self::assertContains($path, $allowedPaths);
                 }
 
                 self::throwConfiguredVariantError($path, $webpError, $avifError);
@@ -834,9 +829,10 @@ final class ProcessorTest extends TestCase
         $this->callMethod($this->processor, 'generateWebpVariant', $image, 90, $variantBase);
 
         self::assertSame($this->writtenAs($variantBase . '.webp'), $capture['path']);
-        self::assertFileExists($variantBase . '.webp');
-        unlink($variantBase . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+        self::assertSame('processed', file_get_contents($variantBase . '.webp'));
         self::assertSame(['quality' => 90], $capture['options']);
+
+        unlink($variantBase . '.webp'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     #[Test]
@@ -851,9 +847,10 @@ final class ProcessorTest extends TestCase
         $this->callMethod($this->processor, 'generateAvifVariant', $image, 75, $variantBase);
 
         self::assertSame($this->writtenAs($variantBase . '.avif'), $capture['path']);
-        self::assertFileExists($variantBase . '.avif');
-        unlink($variantBase . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
+        self::assertSame('processed', file_get_contents($variantBase . '.avif'));
         self::assertSame(['quality' => 75], $capture['options']);
+
+        unlink($variantBase . '.avif'); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     #[Test]
@@ -3238,10 +3235,10 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.avif')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+        self::assertSame(['', '.avif'], $this->writtenFiles($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3256,10 +3253,10 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.webp')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+        self::assertSame(['', '.webp'], $this->writtenFiles($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3289,11 +3286,10 @@ final class ProcessorTest extends TestCase
         $this->injectExtensionConfiguration($scenario['processor'], ['generateWebp' => '0', 'generateAvif' => '0']);
 
         // Both sidecars disabled: save() called exactly once for the primary file only.
-        $capture = $this->captureSaveCall($scenario['image'], 'processed');
+        $this->captureSaveCall($scenario['image'], 'processed');
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
-        self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
-        self::assertFileExists($scenario['variantPath']);
+        self::assertSame([''], $this->writtenFiles($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3308,10 +3304,10 @@ final class ProcessorTest extends TestCase
             $scenario['image'],
             'processed',
             expectedCallCount: 2,
-            allowedPaths: [$this->writtenAs($scenario['variantPath']), $this->writtenAs($scenario['variantPath'] . '.avif')],
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+        self::assertSame(['', '.avif'], $this->writtenFiles($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3322,13 +3318,13 @@ final class ProcessorTest extends TestCase
         $scenario = $this->setUpProcessAndRespondScenario('nr-pio-avif-cap-', 'jpg', 400, 200, 200, 'skipWebP=1');
         $this->injectExtensionConfiguration($scenario['processor'], ['qualityAvif' => '100']);
 
-        /** @var ArrayObject<string, mixed> $saved path => named options of every save() call */
+        /** @var ArrayObject<string, mixed> $saved extension => named options of every save() call */
         $saved = new ArrayObject();
         $image = $scenario['image'];
         $image->expects(self::exactly(2))->method('save')->willReturnCallback(
             static function (?string $path = null, mixed ...$options) use ($saved, $image): ImageInterface {
                 $saved[(string) $path] = $options;
-                file_put_contents((string) $path, '');
+                file_put_contents((string) $path, 'processed');
 
                 return $image;
             },
@@ -3350,7 +3346,7 @@ final class ProcessorTest extends TestCase
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
         self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
-        self::assertFileExists($scenario['variantPath']);
+        self::assertSame([''], $this->writtenFiles($scenario['variantPath']));
         self::assertSame(['quality' => 99], $capture['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
@@ -3408,9 +3404,9 @@ final class ProcessorTest extends TestCase
         $variantPath = $scenario['variantPath'];
         $image       = $scenario['image'];
         $image->expects(self::exactly(3))->method('save')->willReturnCallback(
-            static function (?string $path = null, mixed ...$options) use ($variantPath, $image): ImageInterface {
+            static function (?string $path = null, mixed ...$options) use ($image): ImageInterface {
                 $contents = '';
-                if ($path === $variantPath) {
+                if (str_ends_with((string) $path, '.jpg')) {
                     $contents = 'processed';
                 }
 
@@ -3421,14 +3417,199 @@ final class ProcessorTest extends TestCase
         );
 
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
-        self::assertFileExists($variantPath);
-        self::assertFileDoesNotExist($variantPath . '.webp');
-        self::assertFileDoesNotExist($variantPath . '.avif');
+        self::assertSame([''], $this->writtenFiles($variantPath));
         self::assertInstanceOf(ImageProcessedEvent::class, $events[0]);
         self::assertFalse($events[0]->webpGenerated);
         self::assertFalse($events[0]->avifGenerated);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    /**
+     * The files in the directory of a variant, each as the part behind the
+     * name of the variant: '' is the variant, '.avif' its sidecar. Any other
+     * file, for example a temporary one, is listed with its whole name.
+     *
+     * @return list<string>
+     */
+    private function writtenFiles(string $variantPath): array
+    {
+        $names = array_diff((array) scandir(dirname($variantPath)), ['.', '..']);
+        $files = array_map(static fn (mixed $name): string => str_replace(basename($variantPath), '', (string) $name), $names);
+        sort($files);
+
+        return $files;
+    }
+
+    /**
+     * The web server delivers a file as soon as its final name exists, so
+     * that name must not exist while the encoder writes.
+     */
+    #[Test]
+    public function processAndRespondWritesEveryFileUnderATemporaryName(): void
+    {
+        $scenario    = $this->setUpProcessAndRespondScenario('nr-pio-atomic-', 'jpg', 400, 200, 200, '');
+        $variantPath = $scenario['variantPath'];
+        $image       = $scenario['image'];
+
+        /** @var ArrayObject<int, array{path: string, final: bool}> $saved */
+        $saved = new ArrayObject();
+        $image->expects(self::exactly(3))->method('save')->willReturnCallback(
+            static function (?string $path = null, mixed ...$options) use ($saved, $variantPath, $image): ImageInterface {
+                $final = [$variantPath, $variantPath . '.webp', $variantPath . '.avif'][count($saved)];
+                file_put_contents((string) $path, 'half of');
+                $saved[] = ['path' => (string) $path, 'final' => file_exists($final)];
+                file_put_contents((string) $path, ' the image', FILE_APPEND);
+
+                return $image;
+            },
+        );
+
+        self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+
+        self::assertSame([false, false, false], array_column($saved->getArrayCopy(), 'final'));
+        self::assertSame(['', '.avif', '.webp'], $this->writtenFiles($variantPath));
+        self::assertSame('half of the image', file_get_contents($variantPath));
+        self::assertSame('half of the image', file_get_contents($variantPath . '.webp'));
+        self::assertSame('half of the image', file_get_contents($variantPath . '.avif'));
+
+        // Same directory, so that rename() is atomic; the extension selects
+        // the encoder; the name is no variant URL.
+        $paths = array_column($saved->getArrayCopy(), 'path');
+        self::assertSame(['jpg', 'webp', 'avif'], array_map(static fn (string $path): string => pathinfo($path, PATHINFO_EXTENSION), $paths));
+        self::assertCount(3, array_unique(array_map(static fn (string $path): string => pathinfo($path, PATHINFO_FILENAME), $paths)));
+        foreach ($paths as $path) {
+            self::assertSame(dirname($variantPath), dirname($path));
+            self::assertNull($this->callMethod($scenario['processor'], 'gatherInformationBasedOnUrl', '/processed/' . basename($path)));
+        }
+
+        $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, list<string>}>
+     */
+    public static function failedWrites(): iterable
+    {
+        yield 'the variant, the encoder fails' => ['jpg', true, []];
+
+        yield 'the variant, the encoder writes no data' => ['jpg', false, []];
+
+        yield 'the WebP sidecar, the encoder fails' => ['webp', true, ['', '.avif']];
+
+        yield 'the AVIF sidecar, the encoder fails' => ['avif', true, ['', '.webp']];
+    }
+
+    /**
+     * @param list<string> $expectedFiles
+     */
+    #[Test]
+    #[DataProvider('failedWrites')]
+    public function processAndRespondLeavesNothingOfAFailedWrite(string $extension, bool $throws, array $expectedFiles): void
+    {
+        $scenario = $this->setUpProcessAndRespondScenario('nr-pio-failed-', 'jpg', 400, 200, 200, '');
+        $this->failToSave($scenario['image'], $extension, $throws);
+
+        $message = '';
+        try {
+            $this->invokeProcessAndRespond($scenario);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        self::assertSame($extension === 'jpg', $message !== '', 'only a failure of the variant itself ends the request');
+        self::assertSame($expectedFiles, $this->writtenFiles($scenario['variantPath']));
+
+        $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function encoderFailures(): iterable
+    {
+        yield 'the encoder fails' => [true];
+
+        yield 'the encoder writes no data' => [false];
+    }
+
+    #[Test]
+    #[DataProvider('encoderFailures')]
+    public function processAndRespondKeepsAnExistingSidecarWhenANewWriteFails(bool $throws): void
+    {
+        $scenario = $this->setUpProcessAndRespondScenario('nr-pio-keep-', 'jpg', 400, 200, 200, '');
+        file_put_contents($scenario['variantPath'] . '.webp', 'good');
+        $this->failToSave($scenario['image'], 'webp', $throws);
+
+        self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+
+        self::assertSame('good', file_get_contents($scenario['variantPath'] . '.webp'));
+        self::assertSame(['', '.avif', '.webp'], $this->writtenFiles($scenario['variantPath']));
+
+        $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    #[Test]
+    public function processAndRespondRemovesTheTemporaryFileWhenItCannotBeRenamed(): void
+    {
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(self::once())->method('dispatch')->with(self::callback(
+            static fn (object $event): bool => $event instanceof ImageProcessedEvent && !$event->webpGenerated,
+        ));
+
+        $scenario = $this->setUpProcessAndRespondScenario('nr-pio-rename-', 'jpg', 400, 200, 200, 'skipAvif=1', ['eventDispatcher' => $eventDispatcher]);
+        // rename() cannot replace a directory by a file
+        mkdir($scenario['variantPath'] . '.webp');
+        $this->captureSaveCall($scenario['image'], expectedCallCount: 2);
+
+        // rename() reports its failure as a PHP warning as well.
+        /** @var ArrayObject<int, string> $warnings */
+        $warnings = new ArrayObject();
+        set_error_handler(static function (int $level, string $message) use ($warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        }, E_WARNING);
+
+        try {
+            self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertCount(1, $warnings);
+        self::assertStringStartsWith('rename(', (string) $warnings[0]);
+        self::assertSame(['', '.webp'], $this->writtenFiles($scenario['variantPath']));
+        self::assertDirectoryExists($scenario['variantPath'] . '.webp');
+
+        $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
+    }
+
+    /**
+     * Write half a file for the given format and then fail, or write an empty
+     * one; write every other format completely.
+     */
+    private function failToSave(MockObject $image, string $extension, bool $throws): void
+    {
+        $image->method('save')->willReturnCallback(
+            static function (?string $path = null, mixed ...$options) use ($image, $extension, $throws): MockObject {
+                if (!str_ends_with((string) $path, '.' . $extension)) {
+                    file_put_contents((string) $path, 'processed');
+
+                    return $image;
+                }
+
+                if ($throws) {
+                    file_put_contents((string) $path, 'half of');
+
+                    throw new RuntimeException('disk full');
+                }
+
+                file_put_contents((string) $path, '');
+
+                return $image;
+            },
+        );
     }
 
     #[Test]
@@ -3593,6 +3774,12 @@ final class ProcessorTest extends TestCase
         $animatedBytes = $this->buildAnimatedGifBytes();
         file_put_contents($scenario['originalPath'], $animatedBytes);
 
+        // An empty variant counts as missing. The copy must replace the file,
+        // not write into it, so that nobody gets half of the original.
+        touch($scenario['variantPath']);
+        $inode = fileinode($scenario['variantPath']);
+        clearstatcache();
+
         // Passthrough must never touch the image pipeline: no decode-based
         // dimension math, no resize, no encode of any variant format.
         $scenario['image']->expects(self::never())->method('save');
@@ -3603,10 +3790,10 @@ final class ProcessorTest extends TestCase
 
         // The original bytes are cached at the variant path so follow-up
         // requests are served straight from disk by serveCachedVariant().
-        self::assertFileExists($scenario['variantPath']);
+        self::assertSame([''], $this->writtenFiles($scenario['variantPath']));
         self::assertSame($animatedBytes, (string) file_get_contents($scenario['variantPath']));
-        self::assertFileDoesNotExist($scenario['variantPath'] . '.webp');
-        self::assertFileDoesNotExist($scenario['variantPath'] . '.avif');
+        clearstatcache();
+        self::assertNotSame($inode, fileinode($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }
@@ -3624,7 +3811,7 @@ final class ProcessorTest extends TestCase
         self::assertSame($scenario['response'], $this->invokeProcessAndRespond($scenario));
 
         self::assertSame($this->writtenAs($scenario['variantPath']), $capture['path']);
-        self::assertFileExists($scenario['variantPath']);
+        self::assertSame(['', '.avif', '.webp'], $this->writtenFiles($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir']);
     }

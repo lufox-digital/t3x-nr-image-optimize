@@ -144,6 +144,9 @@ final class MaintenanceControllerTest extends TestCase
         mkdir($dir . '/sub', 0o777, true);
         file_put_contents($dir . '/a.jpg', 'x');
         file_put_contents($dir . '/sub/b.webp', 'y');
+        // Left by a process that was killed while it wrote a variant
+        file_put_contents($dir . '/0123456789abcdef0123456789abcdef.part.jpg', 'z');
+        file_put_contents($dir . '/sub/0123456789abcdef0123456789abcdef.part.avif', 'z');
 
         $this->callMethod('emptyDirectory', $dir);
 

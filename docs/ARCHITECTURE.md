@@ -40,7 +40,7 @@ Enforced by phpat (`Tests/Architecture/ArchitectureTest.php`, runs inside PHPSta
 
 ## Data flow
 
-- **Serving**: HTTP `/processed/*` request → `ProcessingMiddleware` → `ProcessorInterface` (→ `Processor`) → allowed-roots + traversal check → non-public-storage check → cached variant hit, or (signed URL only) encode via `ImageReaderInterface` (→ `ImageManagerAdapter` → Intervention `ImageManager` from `ImageManagerFactory`) under a lock → stream response in the format of the URL with `Cache-Control: immutable`/`Vary: Accept`/`ETag`/`Last-Modified` → dispatch `ImageProcessedEvent`/`VariantServedEvent` (guarded).
+- **Serving**: HTTP `/processed/*` request → `ProcessingMiddleware` → `ProcessorInterface` (→ `Processor`) → allowed-roots + traversal check → non-public-storage check → cached variant hit, or (signed URL only) encode via `ImageReaderInterface` (→ `ImageManagerAdapter` → Intervention `ImageManager` from `ImageManagerFactory`) under a lock and write each file under a temporary name before its final one → stream response in the format of the URL with `Cache-Control: immutable`/`Vary: Accept`/`ETag`/`Last-Modified` → dispatch `ImageProcessedEvent`/`VariantServedEvent` (guarded).
 - **Upload**: FAL `AfterFileAddedEvent`/`AfterFileReplacedEvent` → `OptimizeOnUploadListener` → `ImageOptimizer` (external binaries; missing binaries degrade gracefully).
 - **CLI**: `AnalyzeImagesCommand`/`OptimizeImagesCommand` iterate FAL storages via `AbstractImageCommand` helpers.
 - **Backend**: `MaintenanceController` renders module views from `Resources/Private/Templates/Maintenance/` and reads `SystemRequirementsService`.

@@ -6,5 +6,5 @@
   ([#176](https://github.com/lufox-digital/t3x-nr-image-optimize/issues/176)).
 - A client that does not accept AVIF or WebP no longer gets one of them on
   the first request of a variant.
-- A sidecar that the encoder left empty is removed and logged as a failed
-  generation.
+- An image file without data counts as a failed generation: it is not kept,
+  and the failure is logged.

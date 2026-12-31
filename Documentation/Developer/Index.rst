@@ -152,6 +152,9 @@ Processor
     -   Uses TYPO3's ``LockFactory`` to serialize concurrent
         requests for the same variant; a 503 is returned if
         the lock can't be acquired within ~1 second.
+    -   Writes the variant and its sidecars under a temporary
+        name and renames each file when it is complete, so that
+        the web server never delivers half of an image.
     -   Answers in the format of the URL and sends
         ``Vary: Accept``. The ``Accept`` header is not inspected;
         the web server delivers the sidecars (see

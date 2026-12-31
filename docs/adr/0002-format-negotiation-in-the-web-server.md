@@ -40,4 +40,14 @@ these formats, and allowed shared caches to keep that answer for a year.
 - Without the web server rules nobody gets AVIF or WebP. The manual says so, and `generateWebp` /
   `generateAvif` switch the unused encoding off.
 - A shared cache that ignores `Vary: Accept` must not be combined with the rules; the manual warns about it.
-- nginx cannot check the size of a file, so the processor removes a sidecar that the encoder left empty.
+- The web server picks a file by its name; nginx cannot check the size. So the processor writes the variant and
+  its sidecars under a temporary name in the same directory and renames each of them when it is complete and not
+  empty. A process that is killed while it writes leaves such a file (`<hash>.part.<extension>`). The next write
+  of the same variant replaces it, and "Clear processed images" in the backend module removes it.
+
+## Alternative: `<picture>`
+
+The ViewHelper could write `<source type="image/avif">` and `<source type="image/webp">` for every image, so that
+the browser asks for the sidecar by its own URL. This needs no web server rules and no `Vary`, and it works with
+every CDN. It is not the first step, because the markup becomes longer and the processor would have to accept
+`.avif` and `.webp` URLs for a JPEG or PNG source. It can come later as an option beside the rules.
