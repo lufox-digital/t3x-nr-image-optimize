@@ -1377,9 +1377,9 @@ final class ProcessorTest extends TestCase
      * `public/fileadmin` but also `public/processed` (and `public/uploads`)
      * to the shared mount:
      *
-     *   ln -sf /mnt/efs/cms/fileadmin  /var/www/public/fileadmin
-     *   ln -sf /mnt/efs/cms/processed  /var/www/public/processed
-     *   ln -sf /mnt/efs/cms/uploads    /var/www/public/uploads
+     *   ln -sf /mnt/shared/fileadmin  /var/www/public/fileadmin
+     *   ln -sf /mnt/shared/processed  /var/www/public/processed
+     *   ln -sf /mnt/shared/uploads    /var/www/public/uploads
      *
      * The FAL-storage lookup in getAllowedRoots() resolves `fileadmin` via the
      * sys_file_storage record, but `processed` and `uploads` are not FAL
@@ -1388,7 +1388,7 @@ final class ProcessorTest extends TestCase
      * When a variant under `/processed/` is requested for the first time, the
      * variant file does not exist on disk. isPathWithinAllowedRoots() walks up
      * parents looking for an existing directory; it hits `public/processed`,
-     * realpath() follows the symlink to `/mnt/efs/cms/processed`, and that
+     * realpath() follows the symlink to `/mnt/shared/processed`, and that
      * target is rejected because it does not match any allowed root. Every
      * uncached variant then returns HTTP 400.
      *

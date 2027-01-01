@@ -21,7 +21,7 @@ TYPO3 extension test suite. **Use the `typo3-testing` skill** for comprehensive 
 | E2E / benchmark | `Tests/E2E/` (Playwright) | `make test-e2e` / `make benchmark` — provisions TYPO3 in Docker via `Build/Scripts/runTests.sh -s e2e` |
 
 ### Key fixtures
-- `Tests/Functional/ProcessorSymlinkedFileadminTest.php` — reproduces the Chemnitz EFS-symlink production layout (`public/{fileadmin,processed,uploads}` all symlinked to external mounts). Extend this when touching `Processor` allowed-roots logic.
+- `Tests/Functional/ProcessorSymlinkedFileadminTest.php` — reproduces a deployment with a shared volume (`public/{fileadmin,processed,uploads}` all symlinked into one external directory outside the public root). Extend this when touching `Processor` allowed-roots logic.
 - `Tests/Functional/Fixtures/` — DB + filesystem fixtures for functional tests.
 - `Tests/Functional/Benchmark/RenderCostTest.php` — guards the performance-model claim (render writes no variant; core's `ImageService` processes everything). `Tests/E2E/` holds the full scenario benchmark behind `Documentation/Images/Benchmark/`.
 <!-- AGENTS-GENERATED:END filemap -->
@@ -39,7 +39,7 @@ TYPO3 extension test suite. **Use the `typo3-testing` skill** for comprehensive 
 |---------|-----------|
 | Unit test with reflection into `final` class | `Tests/Unit/ProcessorTest.php` |
 | Functional test with real Intervention + Imagick | `Tests/Functional/ProcessorTest.php` |
-| Functional test with EFS-symlink reproduction | `Tests/Functional/ProcessorSymlinkedFileadminTest.php` |
+| Functional test with a symlinked shared volume | `Tests/Functional/ProcessorSymlinkedFileadminTest.php` |
 | Middleware routing test | `Tests/Functional/Middleware/ProcessingMiddlewareTest.php` |
 | HTML-snapshot Acceptance test | `Tests/Acceptance/ViewHelpers/SourceSetViewHelperHtmlOutputTest.php` |
 | Architecture rule (layering) | `Tests/Architecture/ArchitectureTest.php` |

@@ -1386,8 +1386,8 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         // declared in sys_file_storage). TYPO3 deployments also commonly
         // symlink two non-FAL directories to a shared external mount:
         //
-        //   ln -sf /mnt/efs/cms/processed  /var/www/public/processed
-        //   ln -sf /mnt/efs/cms/uploads    /var/www/public/uploads
+        //   ln -sf /mnt/shared/processed  /var/www/public/processed
+        //   ln -sf /mnt/shared/uploads    /var/www/public/uploads
         //
         // public/processed is this extension's own variant cache;
         // public/uploads is the legacy extbase/FAL upload directory. When a
