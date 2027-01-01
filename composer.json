@@ -68,7 +68,7 @@
             "web-dir": ".Build/public"
         },
         "branch-alias": {
-            "dev-main": "2.9.x-dev"
+            "dev-main": "2.10.x-dev"
         }
     },
     "scripts": {

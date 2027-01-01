@@ -9,6 +9,20 @@
 Changelog
 =========
 
+..  _changelog-2-10-0:
+
+2.10.0
+======
+
+-   Added: with the new setting ``pendingVariantReload``, off by
+    default, a page shows the finished image without a new page load
+    when another request was still creating it. The ``sourceSet``
+    ViewHelper adds a JavaScript file to the page for that. See
+    :ref:`configuration-pending-variant-reload`.
+-   Added: a request with the header ``Prefer: wait=0`` does not wait
+    for another request that creates the same variant, if the lock
+    strategy can be asked without blocking.
+
 ..  _changelog-2-9-0:
 
 2.9.0
