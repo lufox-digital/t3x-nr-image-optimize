@@ -20,7 +20,7 @@ TYPO3 extension public/private resources: Fluid templates (backend module), icon
 - There is nothing to build here; verification is indirect:
 - Template output is covered by the acceptance suite: `composer ci:test:php:acceptance` (e.g. `Tests/Acceptance/ViewHelpers/SourceSetViewHelperHtmlOutputTest.php`).
 - XLIFF well-formedness: `xmllint --noout Resources/Private/Language/locallang.xlf`.
-- `ShowFinishedVariants.js`: `Tests/E2E/tests/pending-variant.spec.ts` in Chromium, Firefox and WebKit. CI does not run it, so run this one file for each change of the script: `Build/Scripts/runTests.sh -s e2e pending-variant.spec.ts` (needs Docker; allow 20 minutes).
+- `ShowFinishedVariants.js`: `Tests/E2E/tests/pending-variant.spec.ts` in Chromium, Firefox and WebKit. CI runs it when a pull request changes the script or another file of the `paths` list in `.github/workflows/browser-test.yml`. The check is not required, so read its result yourself before you call such a pull request ready. Locally: `E2E_TYPO3_VERSION=14 Build/Scripts/runTests.sh -s e2e -b docker -p 8.4 pending-variant.spec.ts` (needs Docker; allow 20 minutes).
 - Backend-module templates are exercised by `Tests/Functional/Controller/` and `Tests/Unit/Controller/`.
 <!-- AGENTS-GENERATED:END commands -->
 

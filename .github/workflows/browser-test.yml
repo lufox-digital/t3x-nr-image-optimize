@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+
+name: Browser Test
+
+# Runs Tests/E2E/tests/pending-variant.spec.ts in Chromium, Firefox and WebKit
+# against a TYPO3 installation: the test of ShowFinishedVariants.js. It takes
+# about 20 minutes, so it runs only when the script, the test, its setup or the
+# version of Playwright changes. It is no required check, because a pull request
+# without such a change does not start it.
+#
+# Thin caller of the shared script-check reusable: the runner brings its own
+# containers for MariaDB, PHP, Apache and the browsers.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/browser-test.yml
+      - Build/Scripts/runTests.conf
+      - Build/Scripts/runTests.sh
+      - Documentation/Configuration/_negotiation-apache.conf
+      - Resources/Public/JavaScript/ShowFinishedVariants.js
+      - Tests/E2E/**
+      - '!Tests/E2E/**/*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  pending-variant:
+    uses: lufox-digital/.github/.github/workflows/script-check.yml@main
+    permissions:
+      contents: read
+    with:
+      # "-b docker": runTests.conf builds the PHP image with Docker, and the runner would prefer Podman.
+      check-cmd: E2E_TYPO3_VERSION=14 Build/Scripts/runTests.sh -s e2e -b docker -p 8.4 pending-variant.spec.ts
+      timeout-minutes: 45
+      upload-artifact: true
+      artifact-name: browser-test
+      artifact-path: Tests/E2E/test-results/
