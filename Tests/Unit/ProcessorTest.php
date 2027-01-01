@@ -53,14 +53,18 @@ use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function glob;
+use function hash;
 use function ini_set;
 use function is_dir;
 use function is_string;
 use function md5;
 use function mkdir;
 use function parse_str;
+use function pathinfo;
 use function realpath;
+use function restore_error_handler;
 use function rmdir;
+use function set_error_handler;
 use function sprintf;
 use function str_repeat;
 use function strlen;
@@ -777,31 +781,62 @@ class ProcessorTest extends TestCase
     }
 
     #[Test]
-    public function generateWebpVariantEncodesAndSavesImage(): void
+    public function writeVariantFileThrowsAndCleansUpWhenTheRenameFails(): void
     {
-        $image   = $this->createMock(ImageInterface::class);
-        $encoded = $this->createMock(EncodedImageInterface::class);
+        // A directory under the name of the variant cannot be replaced by a file.
+        $variant = sys_get_temp_dir() . '/nr-image-optimize-' . uniqid('variant', true) . '.png';
+        mkdir($variant);
 
-        $variantBase = sys_get_temp_dir() . '/nr-image-optimize-' . uniqid('variant', true);
+        $message = null;
+        set_error_handler(static fn (): bool => true, E_WARNING);
 
-        $image->expects(self::once())->method('toWebp')->with(90)->willReturn($encoded);
-        $encoded->expects(self::once())->method('save')->with($variantBase . '.webp')->willReturnSelf();
+        try {
+            $this->callMethod($this->processor, 'writeVariantFile', $variant, static function (string $path): void {
+                file_put_contents($path, 'complete');
+            });
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        } finally {
+            restore_error_handler();
+            rmdir($variant);
+        }
 
-        $this->callMethod($this->processor, 'generateWebpVariant', $image, 90, $variantBase);
+        self::assertSame(sprintf('Failed to rename "%s" to variant path "%s"', $this->writtenAs($variant), $variant), $message);
+        self::assertFileDoesNotExist($this->writtenAs($variant));
+    }
+
+    /**
+     * @return array<string, array{string, string, int, string}>
+     */
+    public static function sidecarProvider(): array
+    {
+        return [
+            'WebP' => ['generateWebpVariant', 'toWebp', 90, '.webp'],
+            'AVIF' => ['generateAvifVariant', 'toAvif', 75, '.avif'],
+        ];
     }
 
     #[Test]
-    public function generateAvifVariantEncodesAndSavesImage(): void
+    #[DataProvider('sidecarProvider')]
+    public function generateSidecarEncodesAndSavesImage(string $generator, string $encoder, int $quality, string $extension): void
     {
         $image   = $this->createMock(ImageInterface::class);
         $encoded = $this->createMock(EncodedImageInterface::class);
 
         $variantBase = sys_get_temp_dir() . '/nr-image-optimize-' . uniqid('variant', true);
+        $sidecar     = $variantBase . $extension;
 
-        $image->expects(self::once())->method('toAvif')->with(75)->willReturn($encoded);
-        $encoded->expects(self::once())->method('save')->with($variantBase . '.avif')->willReturnSelf();
+        $image->expects(self::once())->method($encoder)->with($quality)->willReturn($encoded);
+        $encoded->expects(self::once())->method('save')->with($this->writtenAs($sidecar))->willReturnCallback(
+            static function (string $path): void {
+                file_put_contents($path, 'encoded');
+            },
+        );
 
-        $this->callMethod($this->processor, 'generateAvifVariant', $image, 75, $variantBase);
+        $this->callMethod($this->processor, $generator, $image, $quality, $variantBase);
+
+        self::assertSame('encoded', file_get_contents($sidecar));
+        unlink($sidecar); // nosemgrep: php.lang.security.unlink-use.unlink-use -- test fixture teardown of self-created tmp file
     }
 
     #[Test]
@@ -3147,6 +3182,14 @@ class ProcessorTest extends TestCase
     }
 
     /**
+     * The path the encoder writes to before the file is renamed to its variant path.
+     */
+    private function writtenAs(string $variantPath): string
+    {
+        return dirname($variantPath) . '/' . hash('xxh128', $variantPath) . '.part.' . pathinfo($variantPath, PATHINFO_EXTENSION);
+    }
+
+    /**
      * Wire the save() of an encoded-image mock so that it writes $contents to
      * the requested path.
      *
@@ -3323,7 +3366,8 @@ class ProcessorTest extends TestCase
         // encoded with the encoder default.
         $expectedVariantPath = $scenario['variantPath'];
 
-        self::assertSame($expectedVariantPath, $scenario['capture']['path']);
+        self::assertSame($this->writtenAs($expectedVariantPath), $scenario['capture']['path']);
+        self::assertSame('processed-image', file_get_contents($expectedVariantPath));
         self::assertSame(['quality' => 80], $scenario['capture']['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir'], $scenario['originalPath']);
@@ -3495,7 +3539,8 @@ class ProcessorTest extends TestCase
         // to be passed as the named option "quality" here as well.
         $expectedVariantPath = $scenario['variantPath'];
 
-        self::assertSame($expectedVariantPath, $scenario['capture']['path']);
+        self::assertSame($this->writtenAs($expectedVariantPath), $scenario['capture']['path']);
+        self::assertSame('processed-image', file_get_contents($expectedVariantPath));
         self::assertSame(['quality' => 80], $scenario['capture']['options']);
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir'], $scenario['originalPath']);
@@ -3697,7 +3742,8 @@ class ProcessorTest extends TestCase
             $this->invokeProcessAndRespond($scenario['processor'], $scenario['request'], $scenario['urlInfo']),
         );
 
-        self::assertSame($scenario['variantPath'], $scenario['capture']['path']);
+        self::assertSame($this->writtenAs($scenario['variantPath']), $scenario['capture']['path']);
+        self::assertSame('processed-image', file_get_contents($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir'], $scenario['originalPath']);
     }
