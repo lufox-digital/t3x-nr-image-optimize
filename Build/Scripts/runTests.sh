@@ -371,7 +371,7 @@ case "${SUITE}" in
 
     lint)
         ${CONTAINER_BIN} run ${CONTAINER_COMMON_PARAMS} ${USERSET} --name lint-${SUFFIX} \
-            ${IMAGE_PHP} php .build/bin/phplint --configuration Build/.phplint.yml
+            ${IMAGE_PHP} php .build/bin/phplint lint --configuration Build/.phplint.yml
         SUITE_EXIT_CODE=$?
         ;;
 
