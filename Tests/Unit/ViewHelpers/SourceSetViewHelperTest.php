@@ -645,26 +645,27 @@ class SourceSetViewHelperTest extends TestCase
         self::assertStringContainsString('fetchpriority="auto"', $result);
     }
 
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function modeProvider(): array
+    {
+        return [
+            'fit'     => ['fit', 1],
+            'cover'   => ['cover', 0],
+            'unknown' => ['unknown', 0],
+        ];
+    }
+
     #[Test]
-    public function getArgModeMapsFitAndDefaultsToCover(): void
+    #[DataProvider('modeProvider')]
+    public function getArgModeMapsFitAndDefaultsToCover(string $mode, int $expected): void
     {
         $this->viewHelper->setArguments([
-            'mode' => 'fit',
+            'mode' => $mode,
         ]);
 
-        self::assertSame(1, $this->callMethod('getArgMode'));
-
-        $this->viewHelper->setArguments([
-            'mode' => 'cover',
-        ]);
-
-        self::assertSame(0, $this->callMethod('getArgMode'));
-
-        $this->viewHelper->setArguments([
-            'mode' => 'unknown',
-        ]);
-
-        self::assertSame(0, $this->callMethod('getArgMode'));
+        self::assertSame($expected, $this->callMethod('getArgMode'));
     }
 
     #[Test]

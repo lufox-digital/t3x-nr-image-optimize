@@ -24,7 +24,14 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 use function copy;
 use function dirname;
+use function fclose;
 use function file_exists;
+use function file_put_contents;
+use function fopen;
+use function fstat;
+use function getimagesize;
+use function glob;
+use function hash;
 use function is_dir;
 use function is_file;
 use function is_link;
@@ -42,9 +49,8 @@ use function unlink;
  * against a test instance where fileadmin / processed / uploads are
  * symlinks to an external directory outside the public root.
  *
- * This mirrors the Chemnitz AWS/ECS + EFS production layout where
- * scripts/post-deployment links public/fileadmin, public/processed and
- * public/uploads into /mnt/efs/cms/ before the webserver starts.
+ * This mirrors a deployment where public/fileadmin, public/processed and
+ * public/uploads are links into a shared volume outside the public root.
  *
  * The earlier unit tests in ProcessorTest exercise isPathWithinAllowedRoots
  * via reflection with a mocked StorageRepository; these tests drive the
@@ -110,8 +116,7 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
 
         // Replace the real public/fileadmin directory (created by the
         // testing framework) with a symlink pointing into the external
-        // mount — mirrors `ln -sf /mnt/efs/cms/fileadmin/ /var/www/public`
-        // from chemnitz/cms/main/scripts/post-deployment.
+        // mount, as a deployment with a shared volume does.
         $this->replaceDirWithSymlink(
             $publicPath . '/fileadmin',
             $this->externalMount . '/fileadmin',
@@ -173,6 +178,62 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
             $this->externalMount . '/processed/fileadmin/test-image.w50h38m0q80.png',
             'Variant should be stored through the public/processed symlink on the external mount',
         );
+    }
+
+    /**
+     * The unfinished file is written next to the variant, so through the same
+     * symlink, and the rename replaces the variant on the external mount.
+     */
+    #[Test]
+    public function variantUnderSymlinkedProcessedIsReplacedInOneStep(): void
+    {
+        $directory = $this->externalMount . '/processed/fileadmin';
+        $variant   = $directory . '/test-image.w50h38m0q80.png';
+        mkdir($directory, 0o777, true);
+
+        // An empty file counts as "no variant". Its handle shows whether the
+        // processor writes into the file that readers see or replaces it.
+        file_put_contents($variant, '');
+        $reader = fopen($variant, 'rb');
+        self::assertIsResource($reader);
+
+        $response = $this->get(Processor::class)->generateAndSend(
+            $this->signedVariantRequest('/processed/fileadmin/test-image.w50h38m0q80.png', 'skipWebP=1&skipAvif=1'),
+        );
+        $status = fstat($reader);
+        fclose($reader);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertIsArray($status);
+        self::assertSame(0, $status['size']);
+        self::assertIsArray(getimagesize($variant));
+        self::assertSame([$variant], glob($directory . '/*'));
+    }
+
+    /**
+     * A link under the name of the unfinished file is replaced, and its target
+     * stays as it is.
+     */
+    #[Test]
+    public function linkUnderTheUnfinishedNameIsNotFollowed(): void
+    {
+        $directory  = Environment::getPublicPath() . '/processed/fileadmin';
+        $variant    = $directory . '/test-image.w50h38m0q80.png';
+        $unfinished = $directory . '/' . hash('xxh128', $variant) . '.part.png';
+        $target     = $this->externalMount . '/uploads/other.png';
+        mkdir($directory, 0o777, true);
+        file_put_contents($target, 'untouched');
+        self::assertTrue(symlink($target, $unfinished));
+
+        $response = $this->get(Processor::class)->generateAndSend(
+            $this->signedVariantRequest('/processed/fileadmin/test-image.w50h38m0q80.png', 'skipWebP=1&skipAvif=1'),
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringEqualsFile($target, 'untouched');
+        self::assertFalse(is_link($variant));
+        self::assertIsArray(getimagesize($variant));
+        self::assertSame([$variant], glob($directory . '/*'));
     }
 
     /**

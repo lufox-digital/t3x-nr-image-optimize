@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrImageOptimize;
 
+use Closure;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Netresearch\NrImageOptimize\Service\VariantUrlSigner;
@@ -43,9 +44,11 @@ use function fopen;
 use function fread;
 use function getimagesize;
 use function gmdate;
+use function hash;
 use function implode;
 use function in_array;
 use function is_dir;
+use function is_file;
 use function is_link;
 use function is_numeric;
 use function is_string;
@@ -54,9 +57,11 @@ use function md5;
 use function min;
 use function mkdir;
 use function parse_str;
+use function pathinfo;
 use function preg_match;
 use function preg_match_all;
 use function realpath;
+use function rename;
 use function restore_error_handler;
 use function round;
 use function rtrim;
@@ -68,6 +73,7 @@ use function str_starts_with;
 use function strtolower;
 use function substr;
 use function trim;
+use function unlink;
 use function urldecode;
 use function usleep;
 
@@ -652,7 +658,10 @@ class Processor
 
         $this->ensureDirectoryExists(dirname($urlInfo['pathVariant']));
 
-        $image->save($urlInfo['pathVariant'], quality: $targetQuality);
+        $this->writeVariantFile(
+            $urlInfo['pathVariant'],
+            static fn (string $path): ImageInterface => $image->save($path, quality: $targetQuality),
+        );
 
         $extension   = $urlInfo['extension'];
         $pathVariant = $urlInfo['pathVariant'];
@@ -1639,6 +1648,46 @@ class Processor
     }
 
     /**
+     * Write a variant file completely before a request can read it.
+     *
+     * The file is written under another name in the same directory and then
+     * renamed, which replaces the target in one step. That name is the same for
+     * every write of one variant: the processing lock admits one writer, and
+     * the next one overwrites what an aborted process left. The name keeps the
+     * extension, because Intervention Image selects the encoder by it, and is a
+     * hash, so that it is never longer than the file system permits.
+     *
+     * @param string                 $path  Absolute path of the variant file
+     * @param Closure(string): mixed $write Writes the content to the path it is given
+     *
+     * @throws RuntimeException If the written file cannot be renamed
+     */
+    private function writeVariantFile(string $path, Closure $write): void
+    {
+        $unfinished = dirname($path) . '/' . hash('xxh128', $path) . '.part.' . pathinfo($path, PATHINFO_EXTENSION);
+
+        // The variant path was checked against the allowed roots, this name was
+        // not: a link under it must not lead the write to another place.
+        if (is_link($unfinished)) {
+            unlink($unfinished); // nosemgrep: php.lang.security.unlink-use.unlink-use -- removes the link itself, the path is built from the validated variant path and a hash
+        }
+
+        try {
+            $write($unfinished);
+
+            if (!rename($unfinished, $path)) {
+                throw new RuntimeException(sprintf('Failed to rename "%s" to variant path "%s"', $unfinished, $path));
+            }
+        } catch (Throwable $exception) {
+            if (is_file($unfinished)) {
+                unlink($unfinished); // nosemgrep: php.lang.security.unlink-use.unlink-use -- the path is built from the validated variant path and a hash
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
      * Encode and persist the WebP variant of the current image.
      *
      * @param ImageInterface $image         The processed image
@@ -1647,7 +1696,12 @@ class Processor
      */
     private function generateWebpVariant(ImageInterface $image, int $targetQuality, string $pathVariant): void
     {
-        $image->toWebp($targetQuality)->save($pathVariant . '.webp');
+        $this->writeVariantFile(
+            $pathVariant . '.webp',
+            static function (string $path) use ($image, $targetQuality): void {
+                $image->toWebp($targetQuality)->save($path);
+            },
+        );
     }
 
     /**
@@ -1659,7 +1713,12 @@ class Processor
      */
     private function generateAvifVariant(ImageInterface $image, int $targetQuality, string $pathVariant): void
     {
-        $image->toAvif($targetQuality)->save($pathVariant . '.avif');
+        $this->writeVariantFile(
+            $pathVariant . '.avif',
+            static function (string $path) use ($image, $targetQuality): void {
+                $image->toAvif($targetQuality)->save($path);
+            },
+        );
     }
 
     /**
@@ -1838,15 +1897,16 @@ class Processor
 
         $this->ensureDirectoryExists(dirname($urlInfo['pathVariant']));
 
-        if (!copy($urlInfo['pathOriginal'], $urlInfo['pathVariant'])) {
-            throw new RuntimeException(
+        $this->writeVariantFile(
+            $urlInfo['pathVariant'],
+            static fn (string $path): bool => copy($urlInfo['pathOriginal'], $path) || throw new RuntimeException(
                 sprintf(
                     'Failed to copy original "%s" to variant path "%s"',
                     $urlInfo['pathOriginal'],
                     $urlInfo['pathVariant'],
                 ),
-            );
-        }
+            ),
+        );
 
         return $this->buildOutputResponse($urlInfo['extension'], $urlInfo['pathVariant']);
     }

@@ -374,9 +374,9 @@
 ## TESTS
 
 - New functional test `ProcessorSymlinkedFileadminTest` reproduces the
-  exact Chemnitz AWS/ECS + EFS production layout (all three of
+  layout of a deployment with a shared volume (all three of
   `public/fileadmin`, `public/processed`, `public/uploads` symlinked to
-  `/mnt/efs/cms/...`) against the real DI container and FAL LocalDriver.
+  an external directory) against the real DI container and FAL LocalDriver.
   Empirically verified to fail when either the #70 core or the #76
   follow-up fix is disabled, so this closes the end-to-end loop the prior
   unit tests missed.
