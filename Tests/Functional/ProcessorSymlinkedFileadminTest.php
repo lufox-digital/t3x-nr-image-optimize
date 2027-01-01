@@ -49,9 +49,8 @@ use function unlink;
  * against a test instance where fileadmin / processed / uploads are
  * symlinks to an external directory outside the public root.
  *
- * This mirrors the Chemnitz AWS/ECS + EFS production layout where
- * scripts/post-deployment links public/fileadmin, public/processed and
- * public/uploads into /mnt/efs/cms/ before the webserver starts.
+ * This mirrors a deployment where public/fileadmin, public/processed and
+ * public/uploads are links into a shared volume outside the public root.
  *
  * The earlier unit tests in ProcessorTest exercise isPathWithinAllowedRoots
  * via reflection with a mocked StorageRepository; these tests drive the
@@ -117,8 +116,7 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
 
         // Replace the real public/fileadmin directory (created by the
         // testing framework) with a symlink pointing into the external
-        // mount — mirrors `ln -sf /mnt/efs/cms/fileadmin/ /var/www/public`
-        // from chemnitz/cms/main/scripts/post-deployment.
+        // mount, as a deployment with a shared volume does.
         $this->replaceDirWithSymlink(
             $publicPath . '/fileadmin',
             $this->externalMount . '/fileadmin',
