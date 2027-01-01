@@ -49,6 +49,7 @@ use TYPO3\CMS\Core\Resource\StorageRepository;
 
 use function array_key_exists;
 use function base64_decode;
+use function basename;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
@@ -61,6 +62,7 @@ use function md5;
 use function mkdir;
 use function parse_str;
 use function pathinfo;
+use function preg_quote;
 use function realpath;
 use function restore_error_handler;
 use function rmdir;
@@ -801,8 +803,10 @@ class ProcessorTest extends TestCase
             rmdir($variant);
         }
 
-        self::assertSame(sprintf('Failed to rename "%s" to variant path "%s"', $this->writtenAs($variant), $variant), $message);
-        self::assertFileDoesNotExist($this->writtenAs($variant));
+        self::assertIsString($message);
+        self::assertStringStartsWith('Failed to rename ', $message);
+        self::assertStringEndsWith(sprintf(' to variant path "%s"', $variant), $message);
+        self::assertSame([], glob(dirname($variant) . '/' . hash('xxh128', basename($variant)) . '*'));
     }
 
     /**
@@ -827,7 +831,7 @@ class ProcessorTest extends TestCase
         $sidecar     = $variantBase . $extension;
 
         $image->expects(self::once())->method($encoder)->with($quality)->willReturn($encoded);
-        $encoded->expects(self::once())->method('save')->with($this->writtenAs($sidecar))->willReturnCallback(
+        $encoded->expects(self::once())->method('save')->with(self::matchesRegularExpression($this->unfinishedPathPattern($sidecar)))->willReturnCallback(
             static function (string $path): void {
                 file_put_contents($path, 'encoded');
             },
@@ -3182,11 +3186,23 @@ class ProcessorTest extends TestCase
     }
 
     /**
-     * The path the encoder writes to before the file is renamed to its variant path.
+     * Pattern of the path the encoder writes to: a name of its own next to the variant.
+     *
+     * @return non-empty-string
      */
-    private function writtenAs(string $variantPath): string
+    private function unfinishedPathPattern(string $variantPath): string
     {
-        return dirname($variantPath) . '/' . hash('xxh128', $variantPath) . '.part.' . pathinfo($variantPath, PATHINFO_EXTENSION);
+        return sprintf(
+            '#^%s\.[0-9a-f]{16}\.part\.%s$#',
+            preg_quote(dirname($variantPath) . '/' . hash('xxh128', basename($variantPath)), '#'),
+            pathinfo($variantPath, PATHINFO_EXTENSION),
+        );
+    }
+
+    private function assertUnfinishedPath(string $variantPath, mixed $path): void
+    {
+        self::assertIsString($path);
+        self::assertMatchesRegularExpression($this->unfinishedPathPattern($variantPath), $path);
     }
 
     /**
@@ -3366,7 +3382,7 @@ class ProcessorTest extends TestCase
         // encoded with the encoder default.
         $expectedVariantPath = $scenario['variantPath'];
 
-        self::assertSame($this->writtenAs($expectedVariantPath), $scenario['capture']['path']);
+        $this->assertUnfinishedPath($expectedVariantPath, $scenario['capture']['path']);
         self::assertSame('processed-image', file_get_contents($expectedVariantPath));
         self::assertSame(['quality' => 80], $scenario['capture']['options']);
 
@@ -3539,7 +3555,7 @@ class ProcessorTest extends TestCase
         // to be passed as the named option "quality" here as well.
         $expectedVariantPath = $scenario['variantPath'];
 
-        self::assertSame($this->writtenAs($expectedVariantPath), $scenario['capture']['path']);
+        $this->assertUnfinishedPath($expectedVariantPath, $scenario['capture']['path']);
         self::assertSame('processed-image', file_get_contents($expectedVariantPath));
         self::assertSame(['quality' => 80], $scenario['capture']['options']);
 
@@ -3742,7 +3758,7 @@ class ProcessorTest extends TestCase
             $this->invokeProcessAndRespond($scenario['processor'], $scenario['request'], $scenario['urlInfo']),
         );
 
-        self::assertSame($this->writtenAs($scenario['variantPath']), $scenario['capture']['path']);
+        $this->assertUnfinishedPath($scenario['variantPath'], $scenario['capture']['path']);
         self::assertSame('processed-image', file_get_contents($scenario['variantPath']));
 
         $this->tearDownProcessAndRespondScenario($scenario['tempDir'], $scenario['originalPath']);

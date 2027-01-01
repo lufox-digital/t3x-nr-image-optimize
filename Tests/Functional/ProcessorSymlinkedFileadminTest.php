@@ -211,19 +211,19 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
     }
 
     /**
-     * A link under the name of the unfinished file is replaced, and its target
-     * stays as it is.
+     * The name of an unfinished file has a random part, so no link can wait
+     * under it. A link under the name without that part is not used.
      */
     #[Test]
-    public function linkUnderTheUnfinishedNameIsNotFollowed(): void
+    public function linkUnderTheNameWithoutRandomPartIsNotFollowed(): void
     {
-        $directory  = Environment::getPublicPath() . '/processed/fileadmin';
-        $variant    = $directory . '/test-image.w50h38m0q80.png';
-        $unfinished = $directory . '/' . hash('xxh128', $variant) . '.part.png';
-        $target     = $this->externalMount . '/uploads/other.png';
+        $directory = Environment::getPublicPath() . '/processed/fileadmin';
+        $variant   = $directory . '/test-image.w50h38m0q80.png';
+        $link      = $directory . '/' . hash('xxh128', 'test-image.w50h38m0q80.png') . '.part.png';
+        $target    = $this->externalMount . '/uploads/other.png';
         mkdir($directory, 0o777, true);
         file_put_contents($target, 'untouched');
-        self::assertTrue(symlink($target, $unfinished));
+        self::assertTrue(symlink($target, $link));
 
         $response = $this->get(Processor::class)->generateAndSend(
             $this->signedVariantRequest('/processed/fileadmin/test-image.w50h38m0q80.png', 'skipWebP=1&skipAvif=1'),
@@ -233,7 +233,7 @@ final class ProcessorSymlinkedFileadminTest extends FunctionalTestCase
         self::assertStringEqualsFile($target, 'untouched');
         self::assertFalse(is_link($variant));
         self::assertIsArray(getimagesize($variant));
-        self::assertSame([$variant], glob($directory . '/*'));
+        self::assertEqualsCanonicalizing([$link, $variant], glob($directory . '/*'));
     }
 
     /**
