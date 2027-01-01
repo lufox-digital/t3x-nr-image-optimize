@@ -7,6 +7,8 @@ NrImageOptimize Extension
 The `NrImageOptimize` extension is a TYPO3 extension designed to optimize images and generate responsive image sets.
 It provides various ViewHelpers to facilitate image optimization and responsive image handling.
 
+Version 0.1.x is for TYPO3 11. Version 1.x is for TYPO3 12, and version 2.x is for TYPO3 13 and 14.
+
 Features
 ========
 
