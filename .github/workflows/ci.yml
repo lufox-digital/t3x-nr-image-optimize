@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   ci:
-    uses: netresearch/typo3-ci-workflows/.github/workflows/ci.yml@main
+    uses: lufox-digital/typo3-ci-workflows/.github/workflows/ci.yml@main
     permissions:
       contents: read
     with:
@@ -36,7 +36,7 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   security:
-    uses: netresearch/typo3-ci-workflows/.github/workflows/security.yml@main
+    uses: lufox-digital/typo3-ci-workflows/.github/workflows/security.yml@main
     permissions:
       contents: read
       security-events: write
@@ -50,19 +50,19 @@ jobs:
       skip-composer-audit: true
 
   fuzz:
-    uses: netresearch/typo3-ci-workflows/.github/workflows/fuzz.yml@main
+    uses: lufox-digital/typo3-ci-workflows/.github/workflows/fuzz.yml@main
     permissions:
       contents: read
     with:
       phpunit-config: 'Build/FuzzTests.xml'
 
   license-check:
-    uses: netresearch/typo3-ci-workflows/.github/workflows/license-check.yml@main
+    uses: lufox-digital/typo3-ci-workflows/.github/workflows/license-check.yml@main
     permissions:
       contents: read
 
   codeql:
-    uses: netresearch/.github/.github/workflows/codeql.yml@main
+    uses: lufox-digital/.github/.github/workflows/codeql.yml@main
     permissions:
       contents: read
       security-events: write
@@ -70,7 +70,7 @@ jobs:
 
   scorecard:
     if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)
-    uses: netresearch/.github/.github/workflows/scorecard.yml@main
+    uses: lufox-digital/.github/.github/workflows/scorecard.yml@main
     permissions:
       contents: read
       security-events: write
@@ -79,21 +79,21 @@ jobs:
 
   dependency-review:
     if: github.event_name == 'pull_request'
-    uses: netresearch/.github/.github/workflows/dependency-review.yml@main
+    uses: lufox-digital/.github/.github/workflows/dependency-review.yml@main
     permissions:
       contents: read
       pull-requests: write
 
   pr-quality:
     if: github.event_name == 'pull_request'
-    uses: netresearch/.github/.github/workflows/pr-quality.yml@main
+    uses: lufox-digital/.github/.github/workflows/pr-quality.yml@main
     permissions:
       contents: read
       pull-requests: write
 
   labeler:
     if: github.event_name == 'pull_request'
-    uses: netresearch/.github/.github/workflows/labeler.yml@main
+    uses: lufox-digital/.github/.github/workflows/labeler.yml@main
     permissions:
       contents: read
       pull-requests: write
