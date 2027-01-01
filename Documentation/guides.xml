@@ -11,8 +11,8 @@
     <project
         title="Image Optimization for TYPO3"
         version="1.6"
-        release="1.6.1"
-        copyright="since 2023 by Netresearch DTT GmbH"
+        release="1.6.2"
+        copyright="since 2023 by Lufox Digital GmbH"
     />
 
     <extension

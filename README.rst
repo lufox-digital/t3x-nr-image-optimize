@@ -210,4 +210,4 @@ Credits
 =======
 
 Developed by
-`Netresearch DTT GmbH <https://www.netresearch.de/>`_.
+`Lufox Digital GmbH <https://www.lufox.de/>`_.

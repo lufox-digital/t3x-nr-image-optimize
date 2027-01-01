@@ -112,7 +112,7 @@ For issues and feature requests, please use the [GitHub issue tracker](https://g
 
 ## Credits
 
-Developed by [Netresearch DTT GmbH](https://www.netresearch.de/)
+Developed by [Lufox Digital GmbH](https://www.lufox.de/)
 
 ## Changelog
 

@@ -1,3 +1,37 @@
+# 1.6.2
+
+## SECURITY
+
+- **The skip flags are part of the variant URL signature.** With
+  `skipWebP` or `skipAvif` set, the `sig` parameter covers the variant
+  path and the flags. A URL whose flags do not match its signature is
+  answered with HTTP 403 unless the variant is already on disk. URLs
+  without flags keep their signature. A URL with a flag that an earlier
+  version signed is refused until it is signed again: flush the page cache
+  after the update, and pass the flags to `VariantUrlSigner::sign()` where
+  you sign URLs yourself.
+  See [#237](https://github.com/lufox-digital/t3x-nr-image-optimize/pull/237).
+
+## BUGFIX
+
+- **A variant is written completely before it is served.** A request that
+  arrived while the file was being written could get an incomplete image,
+  and an aborted write left one that was served from then on. Each write
+  has a name of its own until the file is complete, also when two servers
+  share the folder `processed`, but not the processing lock. An incomplete
+  file that an earlier version left stays until the processed images are
+  cleared once: function *Clear processed images* in the maintenance module.
+  See [#283](https://github.com/lufox-digital/t3x-nr-image-optimize/pull/283)
+  and [#286](https://github.com/lufox-digital/t3x-nr-image-optimize/pull/286).
+
+## MISC
+
+- Author and company are Lufox Digital GmbH instead of Netresearch DTT GmbH.
+
+## Contributors
+
+- Sebastian Mendel
+
 # 1.6.1
 
 ## SECURITY

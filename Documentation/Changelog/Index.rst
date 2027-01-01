@@ -6,6 +6,26 @@
 Changelog
 =========
 
+..  _changelog-1-6-2:
+
+1.6.2
+=====
+
+-   Security: the signature of a variant URL also covers the
+    ``skipWebP`` / ``skipAvif`` flags. A URL whose flags do not match
+    its signature is answered with HTTP 403 unless the variant is
+    already on disk. URLs without flags keep their signature. A URL with
+    a flag that an earlier version signed is refused until it is signed
+    again; flush the page cache after the update. See
+    :ref:`configuration-url-signature`.
+-   Fixed: a variant is written completely before it is served. A
+    request that arrived while the file was being written could get an
+    incomplete image, and an aborted write left one that was served from
+    then on. Use :ref:`Clear processed images <maintenance-clear>` once
+    to remove incomplete files that an earlier version left.
+-   Changed: author and company are Lufox Digital GmbH instead of
+    Netresearch DTT GmbH.
+
 ..  _changelog-1-6-1:
 
 1.6.1
