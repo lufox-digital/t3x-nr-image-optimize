@@ -58,7 +58,7 @@ Tests/           → Unit, Functional, Acceptance, Architecture (phpat), Fuzz
 Documentation/   → RST sources for docs.typo3.org
 Build/           → Tooling configs (phpstan.neon, PHPUnit xml, .php-cs-fixer.dist.php, rector.php, fractor.php) + Scripts/runTests.sh + Scripts/verify-harness.sh
 docs/            → docs/ARCHITECTURE.md (component map), docs/adr/ (ADRs), docs/exec-plans/
-.github/         → GitHub Actions workflows (ci, checks, release, republish, labeler, community, auto-merge-deps, check-template-drift, harness-verify)
+.github/         → GitHub Actions workflows (ci, checks, release, republish, labeler, community, auto-merge-deps, check-template-drift, harness-verify, browser-test)
 ext_emconf.php   → TYPO3 extension metadata (version, dependencies)
 composer.json    → Composer metadata (authoritative version + PHP/TYPO3 constraints)
 ```

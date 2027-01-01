@@ -83,7 +83,7 @@ Tests/
 |------|---------|
 | Unit tests | `composer ci:test:php:unit` or `Build/Scripts/runTests.sh -s unit` |
 | Functional tests | `composer ci:test:php:functional` or `Build/Scripts/runTests.sh -s functional` |
-| Single file | `Build/Scripts/runTests.sh -s unit -p Tests/Unit/Path/To/Test.php` |
+| Single file | `Build/Scripts/runTests.sh -s unit Tests/Unit/Path/To/Test.php` |
 | Coverage | `composer ci:test:php:unit:coverage` (HTML report → `.Build/coverage/`) |
 <!-- AGENTS-GENERATED:END commands -->
 

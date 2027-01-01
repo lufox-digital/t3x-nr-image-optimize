@@ -22,6 +22,7 @@ GitHub Actions workflows and CI/CD automation
 | `auto-merge-deps.yml` | Auto-merge green Renovate/Dependabot PRs. |
 | `labeler.yml` | PR labelling from changed paths (config: `.github/labeler.yml`). |
 | `community.yml` | Stale/lock/greetings automation (`stale.yml`, `lock.yml`, `greetings.yml` reusables). |
+| `browser-test.yml` | Browser test of `ShowFinishedVariants.js` in Chromium, Firefox and WebKit via the shared `script-check.yml` reusable. Starts when a pull request changes a file of its `paths` list, and by hand; no required check. |
 | `harness-verify.yml` | Agent-harness consistency check — runs `Build/Scripts/verify-harness.sh` via the shared `script-check.yml` reusable. |
 <!-- AGENTS-GENERATED:END filemap -->
 
@@ -44,6 +45,7 @@ Project workflows should be **thin callers** of reusable workflows in `netresear
     auto-merge-deps.yml       → dependency-bot automerge
     labeler.yml               → PR path-based labels
     community.yml             → stale/lock/greetings
+    browser-test.yml          → browser test of ShowFinishedVariants.js
     harness-verify.yml        → agent-harness consistency check
   labeler.yml                 → label→path config for workflows/labeler.yml
   dependabot.yml              → Renovate config is separate (see renovate.json in root)
