@@ -4,7 +4,7 @@
 import { defineConfig } from '@playwright/test';
 
 /*
- * The suite is a benchmark, not a functional test: one worker, no retries,
+ * The benchmark is not a functional test: one worker, no retries,
  * no parallelism, so that nothing else competes for CPU while it measures.
  * The target URL comes from the runner (Build/Scripts/runTests.sh -s e2e).
  */
@@ -21,5 +21,9 @@ export default defineConfig({
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: 'firefox', testMatch: 'pending-variant.spec.ts', use: { browserName: 'firefox' } },
+    { name: 'webkit', testMatch: 'pending-variant.spec.ts', use: { browserName: 'webkit' } },
+  ],
 });

@@ -27,14 +27,16 @@ use TYPO3\CMS\Core\Crypto\HashService;
  *     (plasma fractals, one seed per image so no two files are identical)
  *   - public/_bench/control.php, the reset/stat endpoint the suite calls
  *   - the documented Apache rules for AVIF and WebP at the end of
- *     public/.htaccess
- *   - four pages below the root page, one per benchmark template
+ *     public/.htaccess, and two redirects for pending-variant.spec.ts at
+ *     its beginning
+ *   - the pages below the root page, see the list of pages in this file
  *   - for the ext-eager-jpeg page, the signatures of its hand-written
  *     /processed/ URLs (pages.abstract), made with the instance's
  *     encryption key by the extension's own VariantUrlSigner
  */
 
 const INSTANCE_ROOT = '/var/www/html';
+const HTACCESS      = INSTANCE_ROOT . '/public/.htaccess';
 const PHOTO_COUNT   = 24;
 const PHOTO_WIDTH   = 3000;
 const PHOTO_HEIGHT  = 2000;
@@ -85,8 +87,23 @@ if (!copy('/extension/Tests/E2E/Fixtures/bench-control.php', $benchDir . '/contr
 
 $rules = file_get_contents('/extension/Documentation/Configuration/_negotiation-apache.conf');
 
-if ($rules === false || file_put_contents(INSTANCE_ROOT . '/public/.htaccess', "\n" . $rules, FILE_APPEND) === false) {
+if ($rules === false || file_put_contents(HTACCESS, "\n" . $rules, FILE_APPEND) === false) {
     fwrite(STDERR, "seed: cannot install the format negotiation rules\n");
+    exit(1);
+}
+
+// For pending-variant.spec.ts: an image that is redirected to another host,
+// here the address of the server in place of its name. A script cannot read it.
+// And one that is redirected to an image in one color, as the processor does
+// with the fallback "original".
+$oneColor = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+file_put_contents($photoDir . '/one-color.png', base64_decode($oneColor, true));
+$redirect = "RewriteEngine On\nRewriteRule ^processed/other-host\\.jpg$ http://%{SERVER_ADDR}/fileadmin/benchmark/photo-01.jpg [R=302,L]\n"
+    . "RewriteRule ^processed/redirected\\.png$ /fileadmin/benchmark/one-color.png [R=302,L]\n\n";
+$rules = file_get_contents(HTACCESS);
+
+if ($rules === false || file_put_contents(HTACCESS, $redirect . $rules) === false) {
+    fwrite(STDERR, "seed: cannot install the redirects\n");
     exit(1);
 }
 
@@ -136,6 +153,8 @@ $pages = [
     12 => ['core-lazy', 'CoreLazy', ''],
     13 => ['ext-lazy', 'ExtLazy', ''],
     14 => ['ext-eager-jpeg', 'ExtEagerJpeg', implode(',', $signatures)],
+    15 => ['ext-pending', 'ExtPending', ''],
+    16 => ['ext-pending-policy', 'ExtPending', ''],
 ];
 
 $statement = $pdo->prepare(

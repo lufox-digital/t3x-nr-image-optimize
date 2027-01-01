@@ -6,7 +6,7 @@
 
 <!-- AGENTS-GENERATED:START overview -->
 ## Overview
-TYPO3 extension public/private resources: Fluid templates (backend module), icons, language labels, CSS/JS for the backend maintenance module.
+TYPO3 extension public/private resources: Fluid templates (backend module), icons, language labels, CSS/JS for the backend maintenance module, one JS file for the frontend.
 <!-- AGENTS-GENERATED:END overview -->
 
 <!-- AGENTS-GENERATED:START setup -->
@@ -20,6 +20,7 @@ TYPO3 extension public/private resources: Fluid templates (backend module), icon
 - There is nothing to build here; verification is indirect:
 - Template output is covered by the acceptance suite: `composer ci:test:php:acceptance` (e.g. `Tests/Acceptance/ViewHelpers/SourceSetViewHelperHtmlOutputTest.php`).
 - XLIFF well-formedness: `xmllint --noout Resources/Private/Language/locallang.xlf`.
+- `ShowFinishedVariants.js`: `Tests/E2E/tests/pending-variant.spec.ts` in Chromium, Firefox and WebKit. CI does not run it, so run this one file for each change of the script: `Build/Scripts/runTests.sh -s e2e pending-variant.spec.ts` (needs Docker; allow 20 minutes).
 - Backend-module templates are exercised by `Tests/Functional/Controller/` and `Tests/Unit/Controller/`.
 <!-- AGENTS-GENERATED:END commands -->
 
@@ -39,7 +40,7 @@ Resources/
     JavaScript/
 ```
 
-There are no `FlexForms/`, `TCA/`, or frontend image assets here. This is a backend-only resource layout.
+There are no `FlexForms/`, `TCA/`, or frontend image assets here. `Public/JavaScript/ShowFinishedVariants.js` is the only file for the frontend; `SourceSetViewHelper` adds it to a page. `Public/Icons/Extension.svg` is the icon of the extension. All other files belong to the backend module.
 <!-- AGENTS-GENERATED:END filemap -->
 
 <!-- AGENTS-GENERATED:START types -->
@@ -47,7 +48,7 @@ There are no `FlexForms/`, `TCA/`, or frontend image assets here. This is a back
 - **Fluid templates**: `Resources/Private/Templates/Maintenance/<Action>.html`. Partials/Layouts only if introduced — none yet.
 - **Language**: `Resources/Private/Language/locallang.xlf` — use `LLL:EXT:nr_image_optimize/Resources/Private/Language/locallang.xlf:key` references. Never hard-code UI strings in PHP.
 - **Icons**: SVGs under `Resources/Public/Icons/`, registered by identifier in `Configuration/Icons.php`. Reference via the registered identifier, not a path.
-- **CSS/JS**: minimal backend-module assets under `Resources/Public/{Css,JavaScript}/`. Maintenance templates load them via `<f:be.pageRenderer includeJsFiles="..." includeCssFiles="...">` with `EXT:nr_image_optimize/Resources/Public/...` paths.
+- **CSS/JS**: minimal backend-module assets under `Resources/Public/{Css,JavaScript}/`, except `ShowFinishedVariants.js`, which `SourceSetViewHelper::addScript()` adds to frontend pages with the `AssetCollector`. Maintenance templates load the backend assets via `<f:be.pageRenderer includeJsFiles="..." includeCssFiles="...">` with `EXT:nr_image_optimize/Resources/Public/...` paths.
 <!-- AGENTS-GENERATED:END types -->
 
 <!-- AGENTS-GENERATED:START organization -->

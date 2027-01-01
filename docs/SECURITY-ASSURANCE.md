@@ -8,7 +8,7 @@ This document states what users of `netresearch/nr-image-optimize` can and canno
 
 | Entry point | Who can reach it | Input | Code |
 |-------------|------------------|-------|------|
-| `/processed/*` frontend requests | Any HTTP client, without login. The middleware is registered before `typo3/cms-frontend/site`, so it runs without a site, page or frontend-user context | URL path, query parameters `skipWebP`, `skipAvif` and `sig` | `Configuration/RequestMiddlewares.php`, `Classes/Middleware/ProcessingMiddleware.php`, `Classes/Processor.php` |
+| `/processed/*` frontend requests | Any HTTP client, without login. The middleware is registered before `typo3/cms-frontend/site`, so it runs without a site, page or frontend-user context | URL path, query parameters `skipWebP`, `skipAvif` and `sig`, header `Prefer` (only `wait=0` has an effect) | `Configuration/RequestMiddlewares.php`, `Classes/Middleware/ProcessingMiddleware.php`, `Classes/Processor.php` |
 | Backend module "Image Optimize" | Backend users with system maintainer rights (`'access' => 'systemMaintainer'`) | Module actions; a path or glob pattern for the invalidation action | `Configuration/Backend/Modules.php`, `Classes/Controller/MaintenanceController.php`, `Resources/Public/JavaScript/Maintenance.js` |
 | FAL upload and replace | Backend users and API calls that add or replace a file | The uploaded file | `Classes/EventListener/OptimizeOnUploadListener.php`, `Classes/Service/ImageOptimizer.php` |
 | Console commands `nr:image:analyze`, `nr:image:optimize` | Whoever can run the TYPO3 CLI on the host | Command options | `Classes/Command/` |
@@ -49,7 +49,7 @@ Users cannot expect:
 
 | Boundary | Untrusted input | Control |
 |----------|-----------------|---------|
-| Internet client → `/processed/*` | URL path and query string | URL pattern with extension allow-list, NUL-byte rejection, `realpath()` check of original and variant path against the allowed roots, refusal of files in non-public storages, signature required to create a variant, dimension and quality clamps, one lock per URL (`LockFactory`, waiting time of at most 30 seconds with a lock strategy that supports `NOBLOCK`, then a placeholder, a 503 with a fixed text, or a redirect to the public original) |
+| Internet client → `/processed/*` | URL path, query string and the header `Prefer` | URL pattern with extension allow-list, NUL-byte rejection, `realpath()` check of original and variant path against the allowed roots, refusal of files in non-public storages, signature required to create a variant, dimension and quality clamps, one lock per URL (`LockFactory`, waiting time of at most 30 seconds with a lock strategy that supports `NOBLOCK`, then a placeholder, a 503 with a fixed text, or a redirect to the public original) |
 | Original file → image decoder | File content | Content-type allow-list before decoding (`ImageManagerAdapter::read()`); decoding by Intervention Image; exceptions end in a 500 without details; animated GIFs are not decoded |
 | Uploaded file → external tools | File content and name | Extension allow-list, FAL temporary copy as the only path argument, argument array without shell, timeout, write-back only when smaller |
 | Backend user → maintenance module | Invalidation pattern | Module access `systemMaintainer`, string match against enumerated files, `basename(realpath(...)) === 'processed'` check |
