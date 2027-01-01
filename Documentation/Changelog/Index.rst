@@ -9,6 +9,23 @@
 Changelog
 =========
 
+..  _changelog-2-10-1:
+
+2.10.1
+======
+
+-   Fixed: each write of a variant has a name of its own until the file
+    is complete. Two servers that share the folder
+    :file:`processed/`, but not the processing lock, could write into
+    the same unfinished file.
+-   Fixed: what an aborted write left is removed when the variant is
+    created again and the file is older than 10 minutes. Unfinished
+    files of the versions 2.8.0 to 2.10.0, and unfinished WebP and AVIF
+    files next to a finished variant, stay until you use
+    :ref:`Clear processed images <maintenance-clear>`. That function
+    removes the finished variants too; they are created again on
+    request.
+
 ..  _changelog-2-10-0:
 
 2.10.0

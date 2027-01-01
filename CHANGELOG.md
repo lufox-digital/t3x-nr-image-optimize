@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [2.10.1] - 2027-01-01
+
+### Fixed
+
+- Each write of a variant has a name of its own until the file is complete. Two servers that share the folder `processed`, but not the processing lock, could write into the same unfinished file. What an aborted write left is removed when the variant is created again and the file is older than 10 minutes. Unfinished files of the versions 2.8.0 to 2.10.0, and unfinished WebP and AVIF files next to a finished variant, stay until all processed images are cleared: function *Clear processed images* in the maintenance module.
+
 ## [2.10.0] - 2027-01-01
 
 ### Added
@@ -686,7 +692,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corrected crop variant examples.
 - Improved lazy loading behavior.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/lufox-digital/t3x-nr-image-optimize/compare/v2.7.0...v2.8.0
