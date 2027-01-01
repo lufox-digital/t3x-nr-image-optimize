@@ -7,8 +7,9 @@ Thank you for considering a contribution to **nr_image_optimize**.
 1. Fork the repository and clone your fork.
 2. Install dependencies:
    ```bash
-   composer install
+   COMPOSER_NO_SECURITY_BLOCKING=1 composer install
    ```
+   Without the variable, Composer refuses every public TYPO3 12 release because of its security advisories.
 3. Create a feature branch from `TYPO3_12` (maintenance fixes for the
    TYPO3 12 line; TYPO3 13+ work targets `main`):
    ```bash
