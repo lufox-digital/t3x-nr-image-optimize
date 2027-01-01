@@ -177,7 +177,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example where one sidecar format is enough. Both default to on; a missing
   or unparsable setting also counts as on. The per-URL `skipWebP` /
   `skipAvif` parameters still apply on top. Sidecars already on disk are
-  served until the processed images are cleared (OPSCHEM-605, [#203]).
+  served until the processed images are cleared ([#203]).
 - **Invalidate processed variants by original path** — the maintenance
   module deletes only the variants derived from a given original file path,
   a directory prefix (trailing `/`) or a glob pattern (`*` / `?`), instead of
@@ -188,11 +188,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AVIF variants are written when `qualityAvif` is 100.** At quality 100
   ImageMagick requests lossless AVIF from libheif/aom, the AOM encoder
   rejects it, and no AVIF variant was written. The processor now hands at
-  most 99 to the AVIF encoder (OPSCHEM-605, [#203]).
+  most 99 to the AVIF encoder ([#203]).
 - **Processed AVIF originals requested with `q100` no longer fail with HTTP
   500.** The primary variant of an AVIF original went through the same
   encoder path; its URL quality is now capped at 99 as well. The cached file
-  name keeps `q100` (OPSCHEM-605, [#206]).
+  name keeps `q100` ([#206]).
 - **The maintenance module no longer walks `processed/` while rendering the
   page.** Statistics load asynchronously in one request, and the five largest
   files are tracked during the directory pass instead of collecting every
@@ -406,9 +406,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Tests
 
 - **New functional regression test `ProcessorSymlinkedFileadminTest`**
-  reproduces the exact Chemnitz AWS/ECS + EFS production layout (all
+  reproduces the layout of a deployment with a shared volume (all
   three of `public/fileadmin`, `public/processed`, `public/uploads`
-  symlinked to `/mnt/efs/cms/...`). Drives the real DI container + FAL
+  symlinked to an external directory). Drives the real DI container + FAL
   LocalDriver, not a mocked boundary. Empirically verified to fail
   when either the #70 core fix or the #76 follow-up is disabled — not
   a vacuous regression test.

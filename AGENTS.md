@@ -75,7 +75,7 @@ composer.json    → Composer metadata (authoritative version + PHP/TYPO3 constr
 | ViewHelper | `Classes/ViewHelpers/SourceSetViewHelper.php` | Fluid attribute handling, static cache for `getimagesize()` |
 | Symfony command | `Classes/Command/AbstractImageCommand.php` | shared template method, `final` helpers |
 | Unit test | `Tests/Unit/ProcessorTest.php` | reflection into `final` class, `#[CoversClass]` + `#[UsesClass]` attributes |
-| Functional test | `Tests/Functional/ProcessorSymlinkedFileadminTest.php` | EFS-symlink fileadmin reproduction setup |
+| Functional test | `Tests/Functional/ProcessorSymlinkedFileadminTest.php` | Setup with `fileadmin` symlinked to a shared volume |
 <!-- AGENTS-GENERATED:END golden-samples -->
 
 ## Heuristics (quick decisions)
