@@ -172,7 +172,7 @@ $action = $_GET['action'] ?? 'stat';
 if ($action === 'hold') {
     $held = holdLocks($instanceRoot, array_map(strval(...), (array) ($_GET['paths'] ?? [])), (int) ($_GET['ms'] ?? 0), (string) ($_GET['signal'] ?? ''));
     echo json_encode(['held' => $held]);
-    exit;
+    exit();
 }
 
 if ($action === 'reset') {
@@ -192,14 +192,14 @@ if ($action === 'reset') {
         if ($exitCode !== 0) {
             http_response_code(500);
             echo json_encode(['error' => 'cache:flush failed', 'output' => $output]);
-            exit;
+            exit();
         }
 
         $done[] = 'caches';
     }
 
     echo json_encode(['reset' => $done]);
-    exit;
+    exit();
 }
 
 [$coreFiles, $coreBytes] = countFiles($publicPath . '/fileadmin/_processed_');
