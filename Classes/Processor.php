@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Netresearch\NrImageOptimize;
 
 use Closure;
+use DirectoryIterator;
 use Intervention\Image\Interfaces\ImageInterface;
 use Netresearch\NrImageOptimize\Event\ImageProcessedEvent;
 use Netresearch\NrImageOptimize\Event\VariantServedEvent;
@@ -43,6 +44,8 @@ use TYPO3\CMS\Core\Resource\StorageRepository;
 
 use function array_key_exists;
 use function array_keys;
+use function basename;
+use function bin2hex;
 use function clearstatcache;
 use function copy;
 use function count;
@@ -76,6 +79,7 @@ use function parse_str;
 use function pathinfo;
 use function preg_match;
 use function preg_match_all;
+use function random_bytes;
 use function realpath;
 use function rename;
 use function round;
@@ -85,6 +89,7 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function substr;
+use function time;
 use function unlink;
 use function urldecode;
 use function usleep;
@@ -237,6 +242,19 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      * Chunk size (100 KiB) used when scanning a GIF for frame separators.
      */
     private const ANIMATED_GIF_SCAN_CHUNK_BYTES = 102_400;
+
+    /**
+     * Age in seconds after which an unfinished file counts as left by an
+     * aborted write. A write takes seconds at most, the rest covers clocks that
+     * differ between a server and a network share.
+     */
+    private const UNFINISHED_FILE_MAX_AGE = 600;
+
+    /**
+     * Name of an unfinished file: hash of the final name, random part, the word
+     * "part" and the extension.
+     */
+    private const UNFINISHED_FILE_PATTERN = '/^([0-9a-f]{32})\.[0-9a-f]{16}\.part\.[a-zA-Z0-9]+$/';
 
     /**
      * Regex pattern for parsing variant URLs.
@@ -715,6 +733,7 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         $image = $this->processImage($image, $targetWidth, $targetHeight, $processingMode);
 
         $this->ensureDirectoryExists(dirname($urlInfo['pathVariant']));
+        $this->removeAbortedWrites($urlInfo['pathVariant']);
 
         $this->writeVariantFile(
             $urlInfo['pathVariant'],
@@ -1936,14 +1955,58 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
     }
 
     /**
+     * Remove what aborted writes of this variant and its sidecars left.
+     *
+     * Each write has a name of its own, so no later write replaces such a file.
+     * Only names that begin with the hash of one of these files count, and only
+     * files that are too old to belong to a write that still runs. Another
+     * server can remove the same file at the same moment, so a file that cannot
+     * be removed is no error.
+     *
+     * This runs when the variant is created. What an aborted write of a sidecar
+     * left next to a finished variant stays until the variant is created again.
+     *
+     * @param string $pathVariant Absolute path of the primary variant file
+     */
+    private function removeAbortedWrites(string $pathVariant): void
+    {
+        $name   = basename($pathVariant);
+        $hashes = [
+            hash('xxh128', $name),
+            hash('xxh128', $name . '.webp'),
+            hash('xxh128', $name . '.avif'),
+        ];
+        $oldest = time() - self::UNFINISHED_FILE_MAX_AGE;
+
+        try {
+            foreach (new DirectoryIterator(dirname($pathVariant)) as $file) {
+                if (preg_match(self::UNFINISHED_FILE_PATTERN, $file->getFilename(), $matches) !== 1) {
+                    continue;
+                }
+
+                if (in_array($matches[1], $hashes, true) && $file->isFile() && $file->getMTime() < $oldest) {
+                    @unlink($file->getPathname()); // nosemgrep: php.lang.security.unlink-use.unlink-use -- the directory is the one of the validated variant path, the name is checked against its hash
+                }
+            }
+        } catch (Throwable $exception) {
+            $this->getLogger()->warning('Unfinished files next to "{path}" could not be removed', [
+                'path'      => $pathVariant,
+                'exception' => $exception,
+            ]);
+        }
+    }
+
+    /**
      * Write a variant file completely before a request can read it.
      *
      * The file is written under another name in the same directory and then
-     * renamed, which replaces the target in one step. That name is the same for
-     * every write of one variant: the processing lock admits one writer, and
-     * the next one overwrites what an aborted process left. The name keeps the
-     * extension, because Intervention Image selects the encoder by it, and is a
-     * hash, so that it is never longer than the file system permits.
+     * renamed, which replaces the target in one step. Every write has a name of
+     * its own, because servers that share the directory do not have to share the
+     * processing lock. A random name is also one that no link can wait under.
+     * The name keeps the extension, because Intervention Image selects the
+     * encoder by it. It begins with a hash of the file name, by which
+     * removeAbortedWrites() finds it, also after the path of the directory
+     * changed. A hash is never longer than the file system permits.
      *
      * @param string                 $path  Absolute path of the variant file
      * @param Closure(string): mixed $write Writes the content to the path it is given
@@ -1952,13 +2015,13 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
      */
     private function writeVariantFile(string $path, Closure $write): void
     {
-        $unfinished = dirname($path) . '/' . hash('xxh128', $path) . '.part.' . pathinfo($path, PATHINFO_EXTENSION);
-
-        // The variant path was checked against the allowed roots, this name was
-        // not: a link under it must not lead the write to another place.
-        if (is_link($unfinished)) {
-            unlink($unfinished); // nosemgrep: php.lang.security.unlink-use.unlink-use -- removes the link itself, the path is built from the validated variant path and a hash
-        }
+        $unfinished = sprintf(
+            '%s/%s.%s.part.%s',
+            dirname($path),
+            hash('xxh128', basename($path)),
+            bin2hex(random_bytes(8)),
+            pathinfo($path, PATHINFO_EXTENSION),
+        );
 
         try {
             $write($unfinished);
@@ -2169,6 +2232,7 @@ final class Processor implements LoggerAwareInterface, ProcessorInterface
         );
 
         $this->ensureDirectoryExists(dirname($urlInfo['pathVariant']));
+        $this->removeAbortedWrites($urlInfo['pathVariant']);
 
         $this->writeVariantFile(
             $urlInfo['pathVariant'],

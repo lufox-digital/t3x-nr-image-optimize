@@ -37,19 +37,26 @@ use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Locking\LockFactory;
+use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 use function basename;
+use function chmod;
 use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function fopen;
 use function fstat;
+use function fwrite;
 use function glob;
+use function hash;
 use function mkdir;
 use function str_ends_with;
 use function str_repeat;
+use function time;
+use function touch;
 
 /**
  * A variant is written completely before it is served.
@@ -152,33 +159,140 @@ final class ProcessorCompleteVariantTest extends FunctionalTestCase
         self::assertSame([], $this->writtenFiles());
     }
 
+    /**
+     * Two servers that share the directory, but not the lock, create the same
+     * variant. The second one starts and finishes while the first one writes.
+     */
     #[Test]
-    public function abortedWritesOfOneVariantLeaveOneFileThatTheNextWriteReplaces(): void
+    public function writersWithoutACommonLockDoNotWriteIntoTheSameFile(): void
+    {
+        $variant = $this->directory() . '/test-image.w50h38m0q80.png';
+        $request = $this->signedVariantRequest(self::VARIANT, 'skipWebP=1&skipAvif=1');
+
+        $locker = self::createStub(LockingStrategyInterface::class);
+        $locker->method('acquire')->willReturn(true);
+        $lockFactory = self::createStub(LockFactory::class);
+        $lockFactory->method('createLocker')->willReturn($locker);
+
+        $second = $this->processorWithSave(static function (string $path): void {
+            file_put_contents($path, 'second');
+        }, $lockFactory);
+
+        /** @var ArrayObject<int, array{int, string|false}> $seen */
+        $seen  = new ArrayObject();
+        $first = $this->processorWithSave(static function (string $path) use ($second, $request, $variant, $seen): void {
+            $file = fopen($path, 'wb');
+            self::assertIsResource($file);
+            fwrite($file, 'first, ');
+            $status = $second->generateAndSend($request)->getStatusCode();
+            fwrite($file, 'complete');
+            fclose($file);
+            $seen->append([$status, file_get_contents($variant)]);
+        });
+
+        $response = $first->generateAndSend($request);
+
+        self::assertSame([[200, 'second']], $seen->getArrayCopy());
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringEqualsFile($variant, 'first, complete');
+        self::assertSame(['test-image.w50h38m0q80.png'], $this->writtenFiles());
+    }
+
+    #[Test]
+    public function eachWriteOfOneVariantHasItsOwnName(): void
     {
         /** @var ArrayObject<int, string> $written */
-        $written = new ArrayObject();
-        $abort   = $this->processorWithSave(static function (string $path) use ($written): never {
-            $written->append($path);
+        $written   = new ArrayObject();
+        $processor = $this->processorWithSave(static function (string $path) use ($written): never {
+            $written->append(basename($path));
 
             throw new RuntimeException('killed', 1798723402);
         });
-        $abort->generateAndSend($this->signedVariantRequest(self::VARIANT));
-        $abort->generateAndSend($this->signedVariantRequest(self::VARIANT));
+        $processor->generateAndSend($this->signedVariantRequest(self::VARIANT));
+        $processor->generateAndSend($this->signedVariantRequest(self::VARIANT));
 
         self::assertCount(2, $written);
-        self::assertSame($written[0], $written[1]);
+        self::assertNotSame($written[0], $written[1]);
 
-        // What a process leaves that is killed while it writes.
-        file_put_contents((string) $written[0], 'half');
+        foreach ($written as $name) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{32}\.[0-9a-f]{16}\.part\.png$/', $name);
+        }
+    }
 
-        $processor = $this->processorWithSave(static function (string $path): void {
+    #[Test]
+    public function oldUnfinishedFilesOfTheSameVariantAreRemoved(): void
+    {
+        $own    = hash('xxh128', 'test-image.w50h38m0q80.png');
+        $webp   = hash('xxh128', 'test-image.w50h38m0q80.png.webp');
+        $avif   = hash('xxh128', 'test-image.w50h38m0q80.png.avif');
+        $other  = hash('xxh128', 'test-image.w60h45m0q80.png');
+        $random = '.0123456789abcdef.part.';
+
+        $old = [
+            $own . $random . 'png',
+            $webp . $random . 'webp',
+            $avif . $random . 'avif',
+        ];
+        $kept = [
+            $other . $random . 'png',
+            $own . '.png',
+            'x' . $own . $random . 'png',
+        ];
+        $young = $own . '.fedcba9876543210.part.png';
+
+        mkdir($this->directory(), 0o777, true);
+
+        foreach ([...$old, ...$kept] as $name) {
+            file_put_contents($this->directory() . '/' . $name, 'half');
+            touch($this->directory() . '/' . $name, time() - 660);
+        }
+
+        file_put_contents($this->directory() . '/' . $young, 'half');
+        touch($this->directory() . '/' . $young, time() - 540);
+
+        $response = $this->processorWithSave(static function (string $path): void {
             file_put_contents($path, 'complete');
-        });
-        $response = $processor->generateAndSend($this->signedVariantRequest(self::VARIANT, 'skipWebP=1&skipAvif=1'));
+        })->generateAndSend($this->signedVariantRequest(self::VARIANT, 'skipWebP=1&skipAvif=1'));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertEqualsCanonicalizing([...$kept, $young, 'test-image.w50h38m0q80.png'], $this->writtenFiles());
+    }
+
+    #[Test]
+    public function oldUnfinishedFileIsRemovedWithTheCopyOfAnAnimatedGif(): void
+    {
+        $frame = "\x00\x21\xF9\x04\x00\x0A\x00\x00\x00\x2C";
+        file_put_contents(Environment::getPublicPath() . '/fileadmin/moving.gif', 'GIF89a' . str_repeat($frame, 3) . "\x3B");
+
+        mkdir($this->directory(), 0o777, true);
+        $old = $this->directory() . '/' . hash('xxh128', 'moving.w50h38m0q80.gif') . '.0123456789abcdef.part.gif';
+        file_put_contents($old, 'half');
+        touch($old, time() - 660);
+
+        $response = $this->get(Processor::class)->generateAndSend(
+            $this->signedVariantRequest('/processed/fileadmin/moving.w50h38m0q80.gif'),
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['moving.w50h38m0q80.gif'], $this->writtenFiles());
+    }
+
+    #[Test]
+    public function variantIsCreatedInADirectoryThatCannotBeListed(): void
+    {
+        mkdir($this->directory(), 0o777, true);
+        chmod($this->directory(), 0o300);
+
+        try {
+            $response = $this->processorWithSave(static function (string $path): void {
+                file_put_contents($path, 'complete');
+            })->generateAndSend($this->signedVariantRequest(self::VARIANT, 'skipWebP=1&skipAvif=1'));
+        } finally {
+            chmod($this->directory(), 0o777);
+        }
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(['test-image.w50h38m0q80.png'], $this->writtenFiles());
-        self::assertStringEqualsFile($this->directory() . '/test-image.w50h38m0q80.png', 'complete');
     }
 
     #[Test]
@@ -214,7 +328,7 @@ final class ProcessorCompleteVariantTest extends FunctionalTestCase
      *
      * @param callable(string): void $save
      */
-    private function processorWithSave(callable $save): Processor
+    private function processorWithSave(callable $save, ?LockFactory $lockFactory = null): Processor
     {
         $image = self::createStub(ImageInterface::class);
         $image->method('width')->willReturn(100);
@@ -231,7 +345,7 @@ final class ProcessorCompleteVariantTest extends FunctionalTestCase
 
         return new Processor(
             $reader,
-            $this->get(LockFactory::class),
+            $lockFactory ?? $this->get(LockFactory::class),
             $this->get(ResponseFactoryInterface::class),
             $this->get(StreamFactoryInterface::class),
             $this->get(EventDispatcherInterface::class),

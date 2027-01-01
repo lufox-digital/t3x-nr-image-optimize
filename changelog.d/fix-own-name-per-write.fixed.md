@@ -1,0 +1,1 @@
+- Each write of a variant has a name of its own until the file is complete. Two servers that share the folder `processed`, but not the processing lock, could write into the same unfinished file. Unfinished files that an aborted write left are removed when the variant is created again and they are older than 10 minutes.

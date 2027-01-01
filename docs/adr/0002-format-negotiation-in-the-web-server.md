@@ -42,8 +42,9 @@ these formats, and allowed shared caches to keep that answer for a year.
 - A shared cache that ignores `Vary: Accept` must not be combined with the rules; the manual warns about it.
 - The web server picks a file by its name; nginx cannot check the size. So the processor writes the variant and
   its sidecars under a temporary name in the same directory and renames each of them when it is complete and not
-  empty. A process that is killed while it writes leaves such a file (`<hash>.part.<extension>`). The next write
-  of the same variant replaces it, and "Clear processed images" in the backend module removes it.
+  empty. A process that is killed while it writes leaves such a file (`<hash>.<random>.part.<extension>`). When the
+  variant is created again, its files of this kind that are older than 10 minutes are removed. "Clear processed
+  images" in the backend module removes them all.
 
 ## Alternative: `<picture>`
 
